@@ -490,9 +490,29 @@ export function skillIntent(unit, skillIndex, target) {
   };
 }
 
+/** Of several tiles, the one with the strongest basic attack; null if none has any. */
+function bestAttackingTile(state, unit, tiles) {
+  const enemies = livingEnemies(state, unit);
+  let best = null, most = 0;
+  for (const tile of tiles) {
+    for (const { target } of getEnemiesInRangeFrom(state.world, tile.gx, tile.gy, enemies, unit.range ?? 1)) {
+      const expected = estimateBasicDamage(unit, target) * estimateHitChance(unit, target)
+        * attackMultiplierFrom(tile.gx, tile.gy, target);
+      if (expected > most) { best = tile; most = expected; }
+    }
+  }
+  return best;
+}
+
+/** Walk to the nearest target, or to one within reach that also offers an attack. */
 export function moveTowardTargets(state, unit, targets, reachableTiles, occupied) {
   const { world } = state;
   if (!targets.length || !reachableTiles.length) return null;
+  if (!state.hasAttacked) {
+    const goals = new Set(targets.map((t) => state.tileKey(t.gx, t.gy)));
+    const tile = bestAttackingTile(state, unit, reachableTiles.filter((t) => goals.has(state.tileKey(t.gx, t.gy))));
+    if (tile) return moveIntent(unit, tile.gx, tile.gy);
+  }
   const moves = unitAgiMoves(unit);
   const result = pathToNearestTarget(state, unit, targets);
   if (result) {

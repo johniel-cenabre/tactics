@@ -6,6 +6,7 @@
 //
 // Intents:
 //   { type: 'move',      unitId, toGx, toGy }
+//   { type: 'undoMove',  unitId }                  (until the unit acts)
 //   { type: 'attack',    unitId, targetId }
 //   { type: 'skill',     unitId, targetId, skillIndex }
 //   { type: 'endTurn',   unitId, facing? }
@@ -85,6 +86,7 @@ export class GameController {
   async _apply(intent) {
     switch (intent.type) {
       case 'move': return this._move(intent);
+      case 'undoMove': return this._undoMove(intent);
       case 'attack': return this._attack(intent);
       case 'skill': return this._skill(intent);
       case 'endTurn': return this._endTurn(intent);
@@ -106,6 +108,7 @@ export class GameController {
 
     const fromGx = unit.x;
     const fromGy = unit.y;
+    const fromFacing = unit.facing;
     await this._anim('animateMove', unit, path);
     const last = path[path.length - 1];
     const prev = path[path.length - 2];
@@ -115,11 +118,32 @@ export class GameController {
     unit.facing = facingToward(prev.x, prev.y, last.x, last.y) || unit.facing;
     state.updateUnitTileIndex(unit, fromGx, fromGy);
     state.hasMoved = true;
+    const gems = state.powerups.size;
     tryCollectPowerup(this.ctx, unit);
+    // A collected gem cannot be given back, so that move is final.
+    const canUndo = !state.hasAttacked && state.powerups.size === gems;
+    state.lastMove = canUndo ? { unitId: unit.id, gx: fromGx, gy: fromGy, facing: fromFacing } : null;
     this.events.emit('unitMoved', { unit, from: { gx: fromGx, gy: fromGy }, to: { gx: unit.x, gy: unit.y }, path });
     if (state.story) await this._resolveDeathsAndCheckGameOver();
     if (state.phase !== 'playing') return;
     this._finishAction(unit);
+  }
+
+  async _undoMove(intent) {
+    const { state } = this;
+    const last = state.lastMove;
+    const unit = state.getUnitById(intent.unitId);
+    if (!unit || !last || last.unitId !== unit.id || state.hasAttacked) return;
+    if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
+    const from = { gx: unit.x, gy: unit.y };
+    unit.x = last.gx;
+    unit.y = last.gy;
+    unit.facing = last.facing;
+    state.updateUnitTileIndex(unit, from.gx, from.gy);
+    state.hasMoved = false;
+    state.lastMove = null;
+    this.events.emit('moveUndone', { unit, from });
+    this.events.emit('actionResolved', { unit });
   }
 
   async _attack(intent) {
@@ -133,6 +157,7 @@ export class GameController {
     unit.facing = facingToward(unit.x, unit.y, target.x, target.y) || unit.facing;
     const strikes = intent.strikes || computeStrikes(unit, target, state.rng);
     state.hasAttacked = true;
+    state.lastMove = null;
     this.events.emit('unitAttack', { attacker: unit, target, strikes });
     await this._anim('animateAttack', unit, target, strikes, (strikeIndex) => {
       if (target.hp <= 0) return;
@@ -161,6 +186,7 @@ export class GameController {
     }
     unit.mp = Math.max(0, unit.mp - (skill.cost || 0));
     state.hasAttacked = true;
+    state.lastMove = null;
     this.events.emit('unitSkill', { unit, target, skill });
     // Apply the effect at the animation's impact moment (like basic-attack onStrike)
     // so damage numbers + victim flinch land with the hit, not after the wind-down.
@@ -240,6 +266,8 @@ export class GameController {
     const { state } = this;
     state.phase = 'playing';
     state.turnCount = 0;
+    state.round = 1;
+    state.lastMove = null;
     state.initiativeOrder = buildInitiativeOrder(state);
     state.currentTurnIndex = 0;
     state.hasMoved = false;

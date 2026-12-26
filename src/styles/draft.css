@@ -1,364 +1,78 @@
-#draft-panel {
+/* Draft: both armies on top, classes to pick from, details of the chosen one. */
+.draft-panel {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: none;
-  flex-direction: column;
-  gap: 12px;
-  padding: 20px 0;
-  background: rgba(22, 27, 34, 0.95);
-  border: 1px solid rgba(48, 54, 61, 0.9);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  /* Must receive touches — pointer-events:none lets pans fall through to the WebGL canvas. */
-  pointer-events: auto;
-  backdrop-filter: blur(8px);
-  max-width: 95vw;
-  /* Leave margin so Select + last unit row aren't clipped by browser chrome / notches. */
-  max-height: min(720px, calc(100dvh - 48px), calc(100vh - 48px));
-  height: min(680px, calc(100dvh - 56px), calc(100vh - 56px));
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  z-index: 60;
-}
-#draft-panel #draft-header {
-  flex-shrink: 0;
-  padding: 0 20px;
-}
-#draft-panel #draft-title {
-  font-weight: 700;
-  font-size: 1rem;
-  color: #e6edf3;
-}
-#draft-panel #draft-message {
-  font-size: 0.8rem;
-  color: #8b949e;
-}
-#draft-panel #draft-body {
-  display: flex;
-  flex-direction: row;
-  gap: 20px;
-  align-items: stretch;
-  flex: 1 1 0;
-  min-height: 0;
-  /* Single scrollport for the class grid (avoid nested overflow fighting on Android). */
-  overflow: hidden;
-  padding: 0 20px;
-}
-#draft-panel #draft-detail {
-  flex: 0 0 auto;
-  width: 240px;
-  min-height: 0;
+  z-index: 15;
+  inset: max(14px, var(--safe-t)) 0 max(14px, var(--safe-b));
+  width: min(1080px, calc(100vw - 28px));
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-}
-#draft-panel .draft-detail-card {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  background: linear-gradient(180deg, #1c2128 0%, #161b22 100%);
-  border: 1px solid #373e47;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  min-height: 0;
-  height: 100%;
-  max-height: 100%;
-}
-#draft-panel .draft-detail-placeholder {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  font-size: 0.9rem;
-  color: #8b949e;
-  text-align: center;
-}
-/* Image stays fully visible; shrinks when the card is short so Select isn't clipped. */
-#draft-panel .draft-detail-image {
-  width: 100%;
-  height: auto;
-  max-height: min(330px, calc(100% - 160px));
-  flex: 0 0 auto;
-  object-fit: contain;
-  object-position: top center;
-  background: #21262d;
-  display: block;
-}
-/* Stats + skills scroll; image and Select stay outside this region. */
-#draft-panel .draft-detail-content {
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  touch-action: pan-y;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-}
-#draft-panel .draft-detail-name {
-  font-weight: 700;
-  font-size: 1.1rem;
-  color: #f0f6fc;
-  letter-spacing: 0.02em;
-}
-#draft-panel .draft-detail-stats {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
-  display: grid;
-  grid-template-columns: auto 1fr auto 1fr;
-  gap: 3px 14px;
-  align-items: baseline;
-}
-#draft-panel .draft-detail-stats .draft-stat-label {
-  color: #8b949e;
-  font-weight: 500;
-}
-#draft-panel .draft-detail-stats .draft-stat-value {
-  color: #e6edf3;
-  text-align: right;
-  font-weight: 600;
-}
-#draft-panel .draft-detail-skills {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-#draft-panel .draft-detail-skill {
-  font-size: 0.78rem;
-  color: #c9d1d9;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-#draft-panel .draft-detail-skill-name {
-  font-weight: 600;
-  color: #e6edf3;
-  display: block;
-}
-#draft-panel .draft-detail-skill-meta {
-  font-size: 0.68rem;
-  color: #6e7681;
-  display: block;
-}
-#draft-panel .draft-detail-skill-desc {
-  font-size: 0.72rem;
-  color: #8b949e;
-  display: block;
-  line-height: 1.35;
-}
-#draft-panel .draft-select-btn {
-  flex-shrink: 0;
-  margin: 12px 14px 14px;
-  padding: 10px 20px;
-  font: inherit;
-  font-weight: 600;
-  font-size: 0.95rem;
-  color: #fff;
-  background: #238636;
-  border: 1px solid #2ea043;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-#draft-panel .draft-select-btn:hover:not(:disabled) {
-  background: #2ea043;
-  border-color: #3fb950;
-}
-#draft-panel .draft-select-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-#draft-panel #draft-classes {
-  display: grid;
-  grid-template-columns: repeat(5, 100px);
-  /* min-content: cards use overflow:hidden, which makes auto rows collapse to the
-     panel height instead of growing — so the grid never becomes scrollable. */
-  grid-auto-rows: min-content;
-  grid-auto-flow: row;
-  justify-content: start;
-  align-content: start;
-  align-items: start;
-  gap: 10px;
-  min-width: 0;
-  flex: 1 1 0%;
-  min-height: 0;
-  overflow-x: auto;
-  overflow-y: auto;
-  touch-action: pan-x pan-y;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  transform: translateZ(0);
-  padding-bottom: 12px;
-}
-#draft-panel .draft-class-card {
-  flex: 0 0 auto;
-  width: 100px;
-  height: fit-content;
-  min-height: min-content;
-  background: linear-gradient(180deg, #1c2128 0%, #161b22 100%);
-  border: 1px solid #373e47;
-  border-radius: 10px;
-  overflow: hidden;
-  cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
-  font: inherit;
-  text-align: left;
-  padding: 0;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  /* Allow vertical/horizontal pans to scroll the grid instead of capturing the gesture. */
-  touch-action: pan-x pan-y;
-}
-#draft-panel .draft-class-card:hover:not(.draft-class-card-unavailable) {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  border-color: #58a6ff;
-}
-#draft-panel .draft-class-card-selected {
-  border-color: #58a6ff;
-  box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.4);
-}
-#draft-panel .draft-class-card-unavailable,
-#draft-panel .draft-class-card:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  pointer-events: none;
-}
-#draft-panel .draft-class-card-unavailable:hover,
-#draft-panel .draft-class-card:disabled:hover {
-  transform: none;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-  border-color: #373e47;
-}
-#draft-panel .draft-class-card-image {
-  width: 100%;
-  height: 112px;
-  object-fit: cover;
-  object-position: top;
-  background: #21262d;
-  display: block;
-}
-#draft-panel .draft-class-card-body {
-  padding: 6px 8px;
-  background: #161b22;
-  border-top: 1px solid #21262d;
-}
-#draft-panel .draft-class-card-name {
-  font-weight: 700;
-  font-size: 0.8rem;
-  color: #f0f6fc;
-  letter-spacing: 0.02em;
-  margin: 0;
-}
-#draft-placement-card {
-  position: fixed;
-  top: 50%;
-  width: 140px;
-  height: 90vh;
-  max-height: 90vh;
-  display: none;
-  flex-direction: column;
-  gap: 10px;
-  pointer-events: auto;
-  z-index: 60;
-  overflow-y: auto;
-  overflow-x: hidden;
-  touch-action: pan-y;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  transform: translateY(-50%) translateZ(0);
-}
-#draft-placement-card.player-1 {
-  left: 24px;
-  right: auto;
-}
-#draft-placement-card.player-2 {
-  right: 24px;
-  left: auto;
-}
-#draft-placement-card.draft-placement-cols {
-  flex-direction: row;
-  width: 294px;
   gap: 14px;
+  padding: 18px 20px;
+  animation: card-in 0.24s var(--settle) both;
 }
-#draft-placement-card .draft-placement-col {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
-#draft-placement-card .draft-class-card {
-  min-height: 0;
-  width: 100%;
-  cursor: default;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: linear-gradient(180deg, #1c2128 0%, #161b22 100%);
-  border: 1px solid #373e47;
-  border-radius: 10px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-@keyframes draft-card-glow {
-  0%, 100% {
-    border-color: #58a6ff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 8px rgba(88, 166, 255, 0.4);
-  }
-  50% {
-    border-color: #79b8ff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), 0 0 16px rgba(88, 166, 255, 0.7);
-  }
-}
-#draft-placement-card .draft-class-card-current {
-  animation: draft-card-glow 1.5s ease-in-out infinite;
-}
-#draft-placement-card .draft-class-card-image {
-  min-height: 40px;
-  max-height: 120px;
-  height: auto;
-  width: 100%;
-  object-fit: cover;
-  object-position: top;
-  background: #21262d;
-  display: block;
-}
-#draft-placement-card .draft-class-card-body {
-  flex-shrink: 0;
-  padding: 6px 10px;
-  background: #161b22;
-  border-top: 1px solid #21262d;
-}
-#draft-placement-card .draft-class-card-name {
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #f0f6fc;
-  margin-bottom: 4px;
-  letter-spacing: 0.02em;
-}
-#draft-placement-card .draft-class-card-stats {
-  font-size: 0.62rem;
-  font-family: 'JetBrains Mono', monospace;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 10px;
-  align-items: baseline;
-}
-#draft-placement-card .draft-class-card-stats .draft-stat-label {
-  color: #8b949e;
-  font-weight: 500;
-}
-#draft-placement-card .draft-class-card-stats .draft-stat-value {
-  color: #e6edf3;
-  text-align: right;
-  font-weight: 600;
+.draft-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-right: 52px; }
+.draft-team h3 { font-size: 0.9375rem; font-weight: 600; }
+.draft-team ul { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; list-style: none; }
+.draft-team li { width: 38px; aspect-ratio: 3 / 4; border: 2px solid var(--blue); border-radius: 5px; overflow: hidden; }
+.draft-team.player-2 li { border-color: var(--red); }
+.draft-team li:not(.empty) { animation: pop 0.3s var(--spring) both; }
+.draft-team li.empty { border: 2px dashed var(--navy-line); }
+.draft-team.picking li.empty:first-of-type, .draft-team.picking li:not(.empty) + li.empty { border-color: var(--gold); }
+.draft-team li:not(.empty) + li.empty ~ li.empty { border-color: var(--navy-line) !important; }
+.draft-team li.placing { border-color: var(--gold-light); }
+
+.draft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.draft-head .title { font-size: 1.75rem; }
+.draft-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 316px; gap: 18px; }
+
+.draft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 9px; padding: 4px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.draft-card { position: relative; display: block; padding: 0; overflow: hidden; font: 600 0.9375rem/1 var(--text); color: var(--parchment); background: var(--navy-raised); border: 2px solid var(--ink); border-radius: 5px; cursor: pointer; }
+.draft-card { transition: translate 0.18s var(--spring), scale 0.18s var(--spring); }
+.draft-card:hover:not(:disabled) { border-color: var(--gold); translate: 0 -3px; }
+.draft-card:active:not(:disabled) { scale: 0.97; }
+.draft-card.on { border-color: var(--gold-light); box-shadow: 0 0 0 2px var(--gold); }
+.draft-card-name { display: block; padding: 8px 4px 9px; }
+.draft-card-role { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; width: 26px; height: 26px; color: var(--gold-light); background: rgb(13 16 34 / 0.82); border-radius: 4px; }
+.draft-card-role .icon { width: 17px; height: 17px; }
+.waiting .draft-body { opacity: 0.55; }
+
+.draft-details { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-left: 18px; border-left: 1px solid var(--navy-line); overflow-y: auto; }
+.draft-details > * { animation: rise 0.24s var(--settle) both; }
+.draft-details > .btn { animation: none; }
+.draft-details header { display: flex; gap: 14px; }
+.draft-details-portrait { width: 112px; border-radius: 5px; }
+.draft-details .title { font-size: 1.625rem; }
+.draft-details p { margin-top: 7px; font-size: 0.9375rem; }
+.role { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; font-weight: 600; color: var(--gold-light); }
+.role .icon { width: 18px; height: 18px; }
+.draft-skills { display: grid; gap: 9px; list-style: none; font-size: 0.9375rem; }
+.draft-skills small { font-size: 0.8125rem; color: var(--parchment-dim); }
+.draft-skills span { display: block; color: var(--parchment-dim); }
+.draft-details .btn { margin-top: auto; flex: none; }
+
+.draft-placement { position: fixed; z-index: 15; left: 50%; bottom: max(18px, var(--safe-b)); transform: translateX(-50%); width: min(660px, calc(100vw - 28px)); padding: 13px 18px 15px; animation: rise 0.3s var(--spring) both; }
+.draft-placement .draft-teams { padding: 0; }
+.draft-placement p { margin-top: 11px; font-size: 1.125rem; text-align: center; }
+
+@media (max-height: 520px), (max-width: 760px) {
+  .draft-panel { gap: 8px; padding: 10px 12px; }
+  .draft-team h3 { display: none; }
+  .draft-team ul { margin: 0; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
+  .draft-team li { width: 24px; flex: none; }
+  .draft-head .title { font-size: 1.25rem; }
+  .draft-head .segments button { min-height: 40px; padding: 4px 11px; font-size: 0.875rem; }
+  .draft-body { grid-template-columns: 1fr 236px; gap: 11px; }
+  .draft-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+  .draft-card { font-size: 0.8125rem; }
+  .draft-card-name { padding: 6px 2px 7px; }
+  .draft-details { gap: 7px; padding-left: 11px; }
+  .draft-details-portrait { width: 58px; }
+  .draft-details .title { font-size: 1.25rem; }
+  .draft-details p { display: none; }
+  .draft-details .stats { grid-template-columns: repeat(3, 1fr); gap: 1px 10px; font-size: 0.8125rem; }
+  .draft-skills { gap: 5px; font-size: 0.8125rem; line-height: 1.35; }
+  .draft-details .btn { position: sticky; bottom: 0; box-shadow: 0 -8px 10px var(--navy-deep); }
+  .draft-placement { padding: 8px 12px 9px; width: min(480px, 70vw); }
+  .draft-placement p { margin-top: 6px; font-size: 1rem; }
 }

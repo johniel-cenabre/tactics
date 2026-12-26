@@ -1,149 +1,133 @@
 import { LitElement, html } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
+import { icon } from '../icons.js';
 import { CLASSES } from '../../data/classes.js';
 import { CLASS_SKILLS } from '../../data/skills.js';
-import { CLASS_IMAGES } from '../../data/class-look.js';
+import { CLASS_DRAFT_ROLE, ROLE_LABELS } from '../../data/draft-config.js';
+import { classPortrait } from './class-portrait.js';
+import { crest } from './status.js';
 
-const PLACEMENT_MAX_ROWS = 3;
+const STATS = [['HP', 'hp'], ['MP', 'mp'], ['STR', 'str'], ['AGI', 'agi'], ['VIT', 'vit'], ['DEX', 'dex'], ['LUK', 'luk'], ['INT', 'int'], ['Range', 'range']];
 
-// Draft screen: class picker grid + selected-class detail. During placement the
-// picker hides and a side column shows the current lineup. Light DOM.
+// Draft screen: both teams on top, the classes to choose from, and details of the
+// chosen one. While placing, it shrinks to a card so the board is visible. Light DOM.
 class DraftPanel extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
   constructor() {
     super();
     this._selected = null;
+    this._role = null;
   }
 
-  _select(cls) { this._selected = cls; this.requestUpdate(); }
-  _confirm() { if (this._selected) { actions.draftPick(this._selected); this._selected = null; this.requestUpdate(); } }
-
-  _statPairs(c) {
-    return [
-      ['HP', c.hp], ['MP', c.mp], ['STR', c.str], ['AGI', c.agi],
-      ['VIT', c.vit], ['DEX', c.dex], ['LUK', c.luk], ['INT', c.int], ['RNG', c.range],
-    ];
+  _set(changes) {
+    Object.assign(this, changes);
+    this.requestUpdate();
   }
 
-  _skillCostLabel(skill) {
-    if (skill.hpCost) return `${skill.hpCost} HP`;
-    return `${skill.cost} MP`;
+  _confirm(classKey) {
+    this._selected = null;
+    actions.draftPick(classKey);
   }
 
-  _renderSkills(classKey) {
-    const skills = CLASS_SKILLS[classKey] || [];
-    if (skills.length === 0) {
-      return html`<div class="draft-detail-skills"><div class="draft-detail-skill">No skills</div></div>`;
-    }
+  _teamName(s, player) {
+    if (s.gameMode === 'pvp' || s.gameMode === 'cvcpu') return player === 1 ? 'Blue army' : 'Red army';
+    return player === 1 ? 'Your army' : 'Enemy army';
+  }
+
+  _team(s, d, player) {
+    const units = d.teams[player];
+    const slots = d.drafts[player] ? Math.max(0, d.picksPerPlayer - units.length) : 0;
+    const placing = d.pendingClassKey && d.player === player ? d.pendingClassKey : null;
     return html`
-      <div class="draft-detail-skills">
-        ${skills.map((s) => html`
-          <div class="draft-detail-skill">
-            <span class="draft-detail-skill-name">${s.name}</span>
-            <span class="draft-detail-skill-meta">${this._skillCostLabel(s)} · Lv.${s.level}</span>
-            ${s.description ? html`<span class="draft-detail-skill-desc">${s.description}</span>` : ''}
+      <section class="draft-team player-${player} ${d.player === player ? 'picking' : ''}" aria-label="${this._teamName(s, player)}">
+        <h3>${crest(player)}${this._teamName(s, player)}</h3>
+        <ul>
+          ${units.map((k) => html`<li title=${CLASSES[k].name} aria-label=${CLASSES[k].name}>${classPortrait(k)}</li>`)}
+          ${placing ? html`<li class="placing" aria-label="${CLASSES[placing].name}, being placed">${classPortrait(placing)}</li>` : ''}
+          ${Array.from({ length: slots - (placing ? 1 : 0) }, () => html`<li class="empty" aria-hidden="true"></li>`)}
+        </ul>
+      </section>`;
+  }
+
+  _teams(s, d) {
+    return html`<div class="draft-teams">${this._team(s, d, 1)}${this._team(s, d, 2)}</div>`;
+  }
+
+  _roleTag(classKey) {
+    const role = CLASS_DRAFT_ROLE[classKey];
+    return role ? html`<span class="role role-${role}">${icon(role)}${ROLE_LABELS[role].name}</span>` : '';
+  }
+
+  _details(classKey, d) {
+    const c = CLASSES[classKey], role = ROLE_LABELS[CLASS_DRAFT_ROLE[classKey]];
+    return html`
+      <section class="draft-details" aria-live="polite" aria-label="${c.name} details">
+        <header>
+          ${classPortrait(classKey, 'draft-details-portrait')}
+          <div>
+            <h2 class="title">${c.name}</h2>
+            ${this._roleTag(classKey)}
+            <p>${role?.hint}</p>
           </div>
-        `)}
-      </div>
-    `;
+        </header>
+        <dl class="stats">${STATS.map(([label, key]) => html`<div><dt>${label}</dt><dd>${c[key]}</dd></div>`)}</dl>
+        <ul class="draft-skills">
+          ${(CLASS_SKILLS[classKey] || []).map((sk) => html`
+            <li><strong>${sk.name}</strong> <small>${sk.hpCost ? `${sk.hpCost} HP` : `${sk.cost} MP`}, level ${sk.level}</small><span>${sk.description}</span></li>`)}
+        </ul>
+        <button type="button" class="btn btn-gold" ?disabled=${!d.isHumanTurn} @click=${() => this._confirm(classKey)}>Choose ${c.name}</button>
+      </section>`;
   }
 
-  _placementCard(classKey, isCurrent) {
-    const c = CLASSES[classKey];
-    if (!c) return html``;
+  _picker(s, d) {
+    const roles = Object.keys(ROLE_LABELS).filter((r) => d.availableClasses.some((k) => CLASS_DRAFT_ROLE[k] === r));
+    const role = roles.includes(this._role) ? this._role : null;
+    const classes = d.availableClasses.filter((k) => !role || CLASS_DRAFT_ROLE[k] === role);
+    const selected = d.availableClasses.includes(this._selected) ? this._selected : classes[0];
+    const heading = d.isHumanTurn
+      ? `${s.gameMode === 'pvp' ? `${this._teamName(s, d.player)}: c` : 'C'}hoose unit ${d.pickCount} of ${d.picksPerPlayer}`
+      : 'The enemy is choosing…';
     return html`
-      <div class="draft-class-card ${isCurrent ? 'draft-class-card-current' : ''}">
-        <img class="draft-class-card-image" src="${CLASS_IMAGES[classKey] || ''}" alt="" referrerpolicy="no-referrer" />
-        <div class="draft-class-card-body">
-          <div class="draft-class-card-name">${c.name}</div>
-          <div class="draft-class-card-stats">
-            ${this._statPairs(c).map(([label, value]) => html`
-              <span class="draft-stat-label">${label}</span><span class="draft-stat-value">${value}</span>
-            `)}
+      <main class="panel draft-panel ${d.isHumanTurn ? '' : 'waiting'}">
+        ${this._teams(s, d)}
+        <div class="draft-head">
+          <h1 class="title" aria-live="polite">${heading}</h1>
+          <div class="segments" role="group" aria-label="Show">
+            <button type="button" aria-pressed=${!role} @click=${() => this._set({ _role: null })}>All</button>
+            ${roles.map((r) => html`<button type="button" aria-pressed=${role === r} @click=${() => this._set({ _role: r, _selected: null })}>${ROLE_LABELS[r].name}</button>`)}
           </div>
         </div>
-      </div>
-    `;
+        <div class="draft-body">
+          <div class="draft-grid" role="group" aria-label="Classes">
+            ${classes.map((k) => html`
+              <button type="button" class="draft-card ${k === selected ? 'on' : ''}" aria-pressed=${k === selected} ?disabled=${!d.isHumanTurn}
+                @click=${() => this._set({ _selected: k })} @dblclick=${() => d.isHumanTurn && this._confirm(k)}>
+                ${classPortrait(k)}
+                <span class="draft-card-name">${CLASSES[k].name}</span>
+                <span class="draft-card-role" title=${ROLE_LABELS[CLASS_DRAFT_ROLE[k]]?.name}>${icon(CLASS_DRAFT_ROLE[k])}</span>
+              </button>`)}
+          </div>
+          ${selected ? keyed(selected, this._details(selected, d)) : ''}
+        </div>
+      </main>`;
   }
 
-  _renderPlacement(d) {
-    const keys = [...(d.pickedClasses || []), d.pendingClassKey].filter(Boolean);
-    const useCols = keys.length > PLACEMENT_MAX_ROWS;
-    const columns = useCols
-      ? Array.from({ length: Math.ceil(keys.length / PLACEMENT_MAX_ROWS) }, (_, i) =>
-        keys.slice(i * PLACEMENT_MAX_ROWS, (i + 1) * PLACEMENT_MAX_ROWS))
-      : [keys];
-
+  _placement(s, d) {
+    const { name } = CLASSES[d.pendingClassKey];
     return html`
-      <div id="draft-placement-card" class="player-${d.player} ${useCols ? 'draft-placement-cols' : ''}" style="display:flex">
-        ${columns.map((colKeys, colIndex) => html`
-          <div class="draft-placement-col">
-            ${colKeys.map((key, i) => {
-              const globalIndex = colIndex * PLACEMENT_MAX_ROWS + i;
-              return this._placementCard(key, globalIndex === keys.length - 1);
-            })}
-          </div>
-        `)}
-      </div>
-    `;
-  }
-
-  _renderPicker(d) {
-    const classes = d.availableClasses || [];
-    const detail = this._selected ? CLASSES[this._selected] : null;
-    const pickLabel = d.isHumanTurn
-      ? `Player ${d.player}: Pick a class (${d.pickCount}/${d.picksPerPlayer})`
-      : `Player ${d.player} is picking a class`;
-
-    return html`
-      <div id="draft-panel" style="display:flex">
-        <div id="draft-header">
-          <div id="draft-title">${pickLabel}</div>
-          <div id="draft-message">${d.isHumanTurn ? 'Choose a class to draft.' : 'CPU is drafting…'}</div>
-        </div>
-        <div id="draft-body">
-          <div id="draft-detail">
-            <div class="draft-detail-card">
-              ${detail ? html`
-                <img class="draft-detail-image" src="${CLASS_IMAGES[this._selected] || ''}" alt="" referrerpolicy="no-referrer" />
-                <div class="draft-detail-content">
-                  <div class="draft-detail-name">${detail.name}</div>
-                  <div class="draft-detail-stats">
-                    ${this._statPairs(detail).map(([label, value]) => html`
-                      <span class="draft-stat-label">${label}</span><span class="draft-stat-value">${value}</span>
-                    `)}
-                  </div>
-                  ${this._renderSkills(this._selected)}
-                </div>
-                <button type="button" class="draft-select-btn" ?disabled=${!d.isHumanTurn} @click=${() => this._confirm()}>Select</button>
-              ` : html`<div class="draft-detail-placeholder">Click a class to view details</div>`}
-            </div>
-          </div>
-          <div id="draft-classes">
-            ${classes.map((cls) => html`
-              <button type="button" class="draft-class-card ${this._selected === cls ? 'draft-class-card-selected' : ''}"
-                ?disabled=${!d.isHumanTurn}
-                @click=${() => this._select(cls)}>
-                <img class="draft-class-card-image" src="${CLASS_IMAGES[cls] || ''}" alt="" referrerpolicy="no-referrer" />
-                <div class="draft-class-card-body">
-                  <div class="draft-class-card-name">${CLASSES[cls] ? CLASSES[cls].name : cls}</div>
-                </div>
-              </button>
-            `)}
-          </div>
-        </div>
-      </div>
-    `;
+      <section class="panel draft-placement">
+        ${this._teams(s, d)}
+        <p role="status">${d.isHumanTurn ? html`Place <strong>${name}</strong> on one of the green tiles.` : html`The enemy is placing <strong>${name}</strong>…`}</p>
+      </section>`;
   }
 
   render() {
-    const s = uiState.value;
-    if (s.screen !== 'game' || s.phase !== 'draft' || !s.draft) return html``;
-    const d = s.draft;
-    if (d.pendingClassKey) return this._renderPlacement(d);
-    return this._renderPicker(d);
+    const s = uiState.value, d = s.draft;
+    if (s.screen !== 'game' || s.phase !== 'draft' || !d) return html``;
+    return d.pendingClassKey ? this._placement(s, d) : this._picker(s, d);
   }
 }
 customElements.define('draft-panel', DraftPanel);

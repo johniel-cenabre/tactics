@@ -1,6 +1,50 @@
-// Local unlock progress for story mode. Index = highest unlocked stage (0-based).
+// Local story-mode progress: the highest unlocked stage (0-based), the stars earned
+// on each stage and the chosen CPU strength.
+
+import { AI_DIFFICULTY, DEFAULT_STORY_DIFFICULTY } from './ai-config.js';
 
 const STORAGE_KEY = 'tactics.story.unlocked';
+const DIFFICULTY_KEY = 'tactics.story.difficulty';
+const STARS_KEY = 'tactics.story.stars';
+
+/** @returns {Record<string, string[]>} star ids earned so far, by stage id */
+export function getStars() {
+  try {
+    return JSON.parse(localStorage.getItem(STARS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** Stars add up over attempts: each goal only has to be met once. */
+export function addStars(stageId, earned) {
+  const all = getStars();
+  all[stageId] = [...new Set([...(all[stageId] || []), ...earned])];
+  try {
+    localStorage.setItem(STARS_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore quota / private mode */
+  }
+  return all;
+}
+
+export function getStoryDifficulty() {
+  try {
+    const level = localStorage.getItem(DIFFICULTY_KEY);
+    return AI_DIFFICULTY[level] ? level : DEFAULT_STORY_DIFFICULTY;
+  } catch {
+    return DEFAULT_STORY_DIFFICULTY;
+  }
+}
+
+export function saveStoryDifficulty(level) {
+  try {
+    localStorage.setItem(DIFFICULTY_KEY, level);
+  } catch {
+    /* ignore quota / private mode */
+  }
+  return level;
+}
 
 export function getUnlockedStageIndex() {
   try {

@@ -9,9 +9,9 @@ class RotateOverlay extends SignalWatcher(LitElement) {
   render() {
     if (uiState.value.screen !== 'game') return html``;
     return html`
-      <div id="rotate-overlay" aria-hidden="true">
-        <div class="rotate-overlay-icon">↻</div>
-        <p class="rotate-overlay-text">Rotate to landscape for the best experience.<br />The board needs horizontal space to play.</p>
+      <div id="rotate-overlay" role="status">
+        <div class="rotate-overlay-icon" aria-hidden="true">↻</div>
+        <p>Turn your phone sideways. The board needs the wider screen.</p>
       </div>
     `;
   }

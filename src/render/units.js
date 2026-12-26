@@ -1,69 +1,101 @@
-// Unit presentation: owns the per-unit meshes, tile borders, the active-turn
-// pointer, and the move/attack/skill/death animations. It subscribes to sim
+// Unit presentation: owns the per-unit sprites, tile borders, the active-turn
+// pointer, and the move/attack/skill/death choreography. It subscribes to sim
 // events and also implements the animator interface consumed by GameController
 // (animateMove / animateAttack / animateSkill return promises the sim awaits).
 
 import * as THREE from 'three';
 import { TILE_SIZE } from '../config.js';
-import { createTilingNoiseTexture } from './tiles.js';
-import { createHumanFigure, setWalkPose, resetWalkPose, setMeleeAttackPose, meleeLungeFactor, resetAttackPose, clearWoundedPose, refreshDamagedPose, setDamageFlinchPose, setDeathPose, applyDeathTint, applyWoundedTint, syncWoundedBaseY, woundedSinkOffset, setMeshFacing } from './figure.js';
-import { isPooledGeometry, isPooledMaterial, ensureOwnedMaterial } from './figure-assets.js';
-import { easeInOutQuad, linear } from '../core/tween.js';
+import { linear } from '../core/tween.js';
+import { attackLook, skillLook } from '../data/battle-fx.js';
+import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
+import { Auras } from './auras.js';
+import { SpellStage } from './spell-stage.js';
+import { sharedUniforms } from './sprites/shared-uniforms.js';
+import { lerp, easeOut, easeIn, arc, spring, phase, clamp01 } from './motion.js';
 
-const MELEE_ATTACK_MS = 400;
-const RANGED_ATTACK_MS = 280;
-const DAMAGE_FLINCH_MS = 320;
-const PROJECTILE_MS = 280;
-const DEATH_ANIMATION_MS = 780;
-const SUMMON_GROW_MS = 400;
-const LEVEL_UP_ANIMATION_MS = 600;
+// Beats of a melee attack, before the class weight stretches or shortens them.
+const CROUCH_MS = 90;
+const LEAP_MS = 155;
+const WHIP_MS = 85;
+const HIT_STOP_MS = 75;
+const FOLLOW_MS = 210;
+const RETREAT_MS = 230;
+const REWIND_MS = 115; // between strikes of a multi-hit attack
 
-const PLAYER1_BORDER_COLOR = 0x3366ff;
-const PLAYER2_BORDER_COLOR = 0xcc3333;
-const TILE_BORDER_THICKNESS = 0.02;
-const LOW_HP_VISUAL_THRESHOLD = 0.35;
-const BORDER_MATS = {
-  1: new THREE.MeshBasicMaterial({ color: PLAYER1_BORDER_COLOR, side: THREE.DoubleSide }),
-  2: new THREE.MeshBasicMaterial({ color: PLAYER2_BORDER_COLOR, side: THREE.DoubleSide }),
-};
-const PROJECTILE_GEO = new THREE.CylinderGeometry(0.035, 0.035, 0.4, 5);
+const SHOT_MS = { slash: 460, thrust: 460, shoot: 660, spellcast: 560 };
+const CAST_MS = 680;
+const CHARGE_MS = 1050;    // wind-up of a damaging spell, power gathering all the while
+const SKIP_PACE = 4;       // playback faster than this leaves the slow spell staging out
+const DRAW_PACE = 0.75;     // share of its natural time a shot or spell takes to wind up
+const FLINCH_MS = 460;
+const DODGE_MS = 340;
+const KNOCKBACK_MS = 280;
+const COLLAPSE_MS = 760;
+const FADE_MS = 420;
+
+const TEAM_COLOR = { 1: 0x3366ff, 2: 0xcc3333 };
+const POINTER_COLOR = { 1: 0x7ba3f5, 2: 0xee7a8f };
+const TILE_BORDER_THICKNESS = 0.035;
+const LOW_HP = 0.35;
+const HEAD_HEIGHT = 1.5;   // screen-up distance from the feet to just above the head
+/** How far from the target a melee fighter stops, by weapon range in tiles. */
+const STRIKE_DISTANCE = { 1: TILE_SIZE * 0.72, 2: TILE_SIZE * 1.72 };
+const FOCUS_CENTER = 0.6;   // chest height, where the see-through hole is centered
+const FOCUS_RADIUS = 0.72;  // world units of scenery cleared in front of a unit
 
 /** P1 (bottom base) faces toward the top; P2 (top base) faces toward the bottom. */
 function defaultFacingForPlayer(player) {
   return player === 1 ? Math.PI : 0;
 }
 
-/** Mesh yaw from a sim facing vector (world x≈gx, world z≈gy → yaw = atan2(dx, dy)). */
+/** Yaw from a sim facing vector (world x≈gx, world z≈gy → yaw = atan2(dx, dy)). */
 function facingAngle(unit) {
   const f = unit.facing;
   if (f && (f.dx !== 0 || f.dy !== 0)) return Math.atan2(f.dx, f.dy);
   return defaultFacingForPlayer(unit.player);
 }
 
+/** Raise, hold while the power gathers, then let go. */
+const chargePose = (t) => (t < 0.25 ? 0.8 * easeOut(t / 0.25) : lerp(0.8, 1, phase(t, 0.86, 1)));
+
+/** Constant speed with soft ends: distance eased only over the first/last half tile. */
+function travelEase(tiles) {
+  const ramp = Math.min(0.5, 0.5 / tiles);
+  const area = 1 - ramp;
+  return (t) => {
+    if (t < ramp) return (t * t) / (2 * ramp) / area;
+    if (t > 1 - ramp) return 1 - ((1 - t) * (1 - t)) / (2 * ramp) / area;
+    return (t - ramp / 2) / area;
+  };
+}
+
 export class UnitRenderer {
-  constructor(sceneView, state, bus, tween) {
+  constructor(sceneView, state, bus, tween, effects) {
     this.view = sceneView;
     this.state = state;
     this.bus = bus;
     this.tween = tween;
-    this.meshes = new Map();
-    this.bumpMap = createTilingNoiseTexture(64);
-    /** Optional camera-follow callback(mesh.position) set by the camera controller. */
+    this.fx = effects;
+    this.afterimages = new Afterimages(sceneView.scene);
+    this.spells = new SpellStage(sceneView, tween);
+    this.auras = new Auras(sceneView.scene);
+    /** @type {Map<number, SpriteFigure>} */
+    this.figures = new Map();
+    /** Optional camera-follow callback(position) set by the camera controller. */
     this.cameraFollow = null;
 
-    this.bordersGroup = new THREE.Group();
-    this.view.scene.add(this.bordersGroup);
-    this.borderGeo = this._makeBorderGeometry(TILE_SIZE, TILE_BORDER_THICKNESS);
+    this.borders = this._makeBorders();
+    this.view.scene.add(this.borders);
 
-    this.turnPointer = this._makeTurnPointer();
-    this.view.scene.add(this.turnPointer);
-
-    this.facingArrow = this._makeFacingArrow();
-    this.view.scene.add(this.facingArrow);
+    this._pointer = null; // { unitId, sprite }
+    this._arrow = null;   // { unitId, sprite }
     this._facingMode = false;
     this._lastHp = new Map();
+    /** Direction of the blow being resolved, so victims recoil the right way. */
+    this._blow = null;
+    this._scratch = new THREE.Vector3();
 
-    this.view.onFrame = (now) => this._updateDamagedIdle(now);
+    this.view.frameHooks.push((now) => this._onFrame(now));
     this._subscribe();
   }
 
@@ -71,17 +103,15 @@ export class UnitRenderer {
 
   _subscribe() {
     const b = this.bus;
-    b.on('unitPlaced', ({ unit }) => { this.addUnit(unit); this.updateBorders(); this.view.invalidateShadows(); });
+    b.on('draftPickChosen', ({ classKey }) => preloadHero(classKey));
+    b.on('unitPlaced', ({ unit }) => { this.addUnit(unit); this.updateBorders(); });
     b.on('unitSummoned', ({ unit, grayscale }) => {
       this.addUnit(unit, grayscale);
+      const fig = this.figures.get(unit.id);
       // Match summoner facing when spawned mid-battle; draft placements keep team default.
-      if (unit.summonedBy != null) {
-        const summonerMesh = this.meshes.get(unit.summonedBy);
-        const mesh = this.meshes.get(unit.id);
-        if (summonerMesh && mesh) {
-          setMeshFacing(mesh, summonerMesh.userData.facingYaw ?? summonerMesh.rotation.y);
-        }
-      }
+      const summoner = unit.summonedBy != null ? this.figures.get(unit.summonedBy) : null;
+      if (summoner) fig.setFacing(summoner.facingYaw);
+      this.fx.pillar(fig.position, { color: 0x5af0a0 });
       this.updateBorders();
       this.updatePointer();
     });
@@ -90,482 +120,717 @@ export class UnitRenderer {
       const prev = this._lastHp.get(unit.id);
       const tookDamage = prev != null && unit.hp < prev && unit.hp > 0;
       this._lastHp.set(unit.id, unit.hp);
-      this.updateSlash(unit);
       this.updateLowHp(unit);
       if (tookDamage && !selfCost) {
-        const lost = (prev - unit.hp) / Math.max(1, unit.maxHp);
-        this.animateDamageFlinch(unit, lost);
+        this.animateDamageFlinch(unit, (prev - unit.hp) / Math.max(1, unit.maxHp));
       }
     });
-    b.on('unitKnockback', ({ unit, to }) => this.moveTo(unit, to.gx, to.gy));
+    b.on('unitKnockback', ({ unit, to }) => this.animateKnockback(unit, to));
     b.on('unitFacingChanged', ({ unit }) => this.syncFacing(unit));
-    b.on('unitMoved', ({ unit }) => { this.updateBorders(); this.updatePointer(); this.view.invalidateShadows(); });
+    b.on('unitMoved', () => { this.updateBorders(); this.updatePointer(); });
+    b.on('moveUndone', ({ unit }) => this.animateReturn(unit));
     b.on('buffAnimation', ({ unit }) => this.animatePulse(unit));
     b.on('levelUp', ({ unit }) => this.animateLevelUp(unit));
-    b.on('turnChanged', () => { this.updatePointer(); });
+    b.on('floatingText', (e) => this._reactToText(e));
+    b.on('turnChanged', () => this.updatePointer());
     b.on('playingStarted', () => { this.updateBorders(); this.updatePointer(); });
     b.on('actionResolved', () => this.updatePointer());
     b.on('initiativeChanged', () => this.updatePointer());
+    b.on('gameOver', () => this.updatePointer());
     b.on('worldRebuilt', () => this.clear());
   }
 
-  // --- mesh lifecycle ---
+  /** Combat text already marks every heal, buff and miss: give each one a visual. */
+  _reactToText({ gx, gy, kind }) {
+    const unit = this.state.getUnitAtTile(gx, gy);
+    const fig = unit && this.figures.get(unit.id);
+    if (!fig) return;
+    const pos = fig.position;
+    if (kind === 'miss') this.animateDodge(fig);
+    else if (kind === 'heal') this.fx.rise(pos, { sprite: 'plus', color: 0x7af09a, count: 7 });
+    else if (kind === 'buff') this.fx.rise(pos, { color: 0xffe08a, count: 6 });
+    else if (kind === 'debuff') this.fx.rise(pos, { sprite: 'bubble', color: 0xb070f0, count: 5 });
+    else if (kind === 'poison') this.fx.rise(pos, { sprite: 'bubble', color: 0x8af05a, count: 7 });
+    else if (kind === 'vodoo') this.fx.impact(pos, { color: 0xc070ff });
+  }
+
+  /** Per-frame upkeep: sprite art by view angle, markers, see-through scenery. */
+  _onFrame(now) {
+    const camera = this.view.camera;
+    const e = camera.matrixWorld.elements;
+    const viewYaw = Math.atan2(e[8], e[10]); // direction from the board back to the camera
+    for (const fig of this.figures.values()) fig.update(viewYaw);
+    this.auras.update(this.figures);
+
+    const marked = this._pointer && this.figures.get(this._pointer.unitId);
+    if (marked) {
+      const { x, y, z } = marked.position;
+      this._pointer.sprite?.set(x, y, z, { up: HEAD_HEIGHT + 0.05 * Math.sin(now * 0.006), scale: 0.8 });
+    }
+    if (this._arrow?.sprite) {
+      const fig = this.figures.get(this._arrow.unitId);
+      if (fig) {
+        const dx = Math.sin(fig.facingYaw), dz = Math.cos(fig.facingYaw);
+        const reach = TILE_SIZE * (0.72 + 0.05 * Math.sin(now * 0.008));
+        this._arrow.sprite.set(fig.position.x + dx * reach, fig.position.y + 0.04, fig.position.z + dz * reach,
+          { flat: true, roll: Math.atan2(-dz, dx), scale: 0.75 });
+      }
+    }
+    this._updateFocus(camera);
+  }
+
+  /** Tell the scenery shader where units stand so trees never hide them. */
+  _updateFocus(camera) {
+    const slots = sharedUniforms.uFocus.value;
+    const v = this._scratch;
+    let i = 0;
+    for (const fig of this.figures.values()) {
+      if (i === slots.length) break;
+      v.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(FOCUS_CENTER).add(fig.position);
+      const depth = -v.applyMatrix4(camera.matrixWorldInverse).z;
+      if (depth <= 0) continue;
+      v.applyMatrix4(camera.projectionMatrix);
+      slots[i++].set(v.x, v.y, depth, (FOCUS_RADIUS * camera.projectionMatrix.elements[5]) / depth);
+    }
+    while (i < slots.length) slots[i++].w = 0;
+  }
+
+  // --- sprite lifecycle ---
 
   addUnit(unit, grayscale = false) {
-    if (this.meshes.has(unit.id)) this.removeUnit(unit);
-    const body = createHumanFigure(unit.player, unit.class, unit.hairColor, this.bumpMap);
-    body.position.copy(this.view.worldPos(unit.x, unit.y));
-    body.userData.baseY = body.position.y;
-    setMeshFacing(body, facingAngle(unit));
-    body.castShadow = true;
-    body.userData.unitId = unit.id;
-    body.userData.poseMode = 'idle';
-
-    const legH = 0.28, torsoH = 0.28, torsoD = 0.12;
-    const slashMark = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.18, 0.04),
-      new THREE.MeshBasicMaterial({ color: 0x5c2018, side: THREE.DoubleSide, depthTest: true, depthWrite: false })
-    );
-    slashMark.position.set(0, legH + torsoH / 2, torsoD / 2 + 0.02);
-    slashMark.rotation.x = -Math.PI / 2;
-    slashMark.rotation.z = Math.PI / 4;
-    slashMark.visible = unit.maxHp > 0 && unit.hp < unit.maxHp && unit.hp > 0;
-    body.add(slashMark);
-    body.userData.slashMark = slashMark;
-
-    this.view.scene.add(body);
-    this.meshes.set(unit.id, body);
+    if (this.figures.has(unit.id)) this.removeUnit(unit);
+    const fig = new SpriteFigure(unit.class);
+    fig.position.copy(this.view.worldPos(unit.x, unit.y));
+    fig.setFacing(facingAngle(unit));
+    fig.busy = 0;
+    fig.level = unit.level || 1;
+    if (grayscale) fig.grey = 0.85;
+    this.view.scene.add(fig);
+    this.figures.set(unit.id, fig);
     this._lastHp.set(unit.id, unit.hp);
-    if (grayscale) this._makeGrayscale(body);
     this.updateLowHp(unit);
-    this.view.requestRender();
+    fig.ready.then(() => this.view.requestRender());
   }
 
   removeUnit(unit) {
     const id = typeof unit === 'object' ? unit.id : unit;
-    const mesh = this.meshes.get(id);
-    if (!mesh) return;
-    this.view.scene.remove(mesh);
-    mesh.traverse((o) => {
-      if (o.geometry && !isPooledGeometry(o.geometry)) o.geometry.dispose();
-      if (o.material) {
-        const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m) => { if (!isPooledMaterial(m)) m.dispose(); });
-      }
-    });
-    this.meshes.delete(id);
+    const fig = this.figures.get(id);
+    if (!fig) return;
+    for (const marker of ['_pointer', '_arrow']) {
+      if (this[marker]?.unitId === id) this._dropMarker(marker);
+    }
+    this.view.scene.remove(fig);
+    fig.dispose();
+    this.figures.delete(id);
     this._lastHp.delete(id);
     this.updateBorders();
-    this.view.requestRender();
   }
 
   clear() {
-    for (const id of Array.from(this.meshes.keys())) this.removeUnit(id);
+    for (const id of Array.from(this.figures.keys())) this.removeUnit(id);
   }
 
-  moveTo(unit, gx, gy) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) return;
-    mesh.position.copy(this.view.worldPos(gx, gy));
-    syncWoundedBaseY(mesh);
-    this.updateBorders();
-    this.view.requestRender();
-  }
-
-  updateSlash(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh || !mesh.userData.slashMark) return;
-    mesh.userData.slashMark.visible = unit.maxHp > 0 && unit.hp < unit.maxHp && unit.hp > 0;
-    this.view.requestRender();
-  }
-
+  /** Wounded units flush, sag and breathe heavily. */
   updateLowHp(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) return;
-    const hpRatio = unit.maxHp > 0 ? unit.hp / unit.maxHp : 1;
-    const damageRatio = unit.hp > 0 && unit.maxHp > 0 ? 1 - hpRatio : 0;
-    mesh.userData.damageRatio = damageRatio;
-
-    if (damageRatio <= 0) {
-      clearWoundedPose(mesh);
-      this.view.requestRender();
-      return;
-    }
-
-    const isLow = hpRatio < LOW_HP_VISUAL_THRESHOLD;
-    const severity = isLow
-      ? Math.min(1, (LOW_HP_VISUAL_THRESHOLD - hpRatio) / LOW_HP_VISUAL_THRESHOLD)
-      : 0;
-    mesh.userData.woundedSeverity = severity;
-    mesh.userData.baseY = mesh.position.y + woundedSinkOffset(mesh);
-    refreshDamagedPose(mesh);
-    applyWoundedTint(mesh, Math.max(severity, damageRatio * 0.35));
-    if (mesh.userData.slashMark) mesh.userData.slashMark.visible = true;
+    const fig = this.figures.get(unit.id);
+    if (!fig || fig.dying) return;
+    const ratio = unit.maxHp > 0 ? unit.hp / unit.maxHp : 1;
+    fig.severity = unit.hp > 0 && ratio < LOW_HP ? (LOW_HP - ratio) / LOW_HP : 0;
+    if (!fig.busy) this._rest(fig);
     this.view.requestRender();
   }
 
-  _updateDamagedIdle(now) {
-    let any = false;
-    for (const [id, mesh] of this.meshes) {
-      const unit = this.state.getUnitById(id);
-      if (!unit || unit.hp <= 0 || unit.hp >= unit.maxHp) continue;
-      if (mesh.userData.poseMode !== 'idle') continue;
-      any = true;
-      refreshDamagedPose(mesh, now * 0.003 + id * 0.73);
-    }
-    this.view._damagedIdleActive = any;
-    if (any) this.view.markDirty();
+  /** Settle into the idle stance for the unit's condition. */
+  _rest(fig) {
+    const s = fig.severity || 0;
+    fig.stand();
+    fig.lift = 0;
+    fig.stretch(1 + s * 0.03, 1 - s * 0.05);
+    fig.lean = s * 0.12;
+    fig.sway = 0;
+    fig.nudge(0, 0);
+    fig.tint(0x7a1420, s * 0.28);
+    fig.idle(1, s);
   }
 
-  animateDamageFlinch(unit, damageRatio) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh || mesh.userData.poseMode === 'death') return;
-    mesh.userData.poseMode = 'flinch';
-    mesh.userData.flinchSide = Math.random() > 0.5 ? 1 : -1;
-    const intensity = Math.min(1, 0.3 + damageRatio * 1.6);
-    return this._run(DAMAGE_FLINCH_MS, (t) => {
-      setDamageFlinchPose(mesh, t, intensity);
-      this.view.invalidateShadows();
-    }).then(() => {
-      mesh.userData.poseMode = 'idle';
-      this.updateLowHp(unit);
-    });
+  syncFacing(unit) {
+    this.figures.get(unit.id)?.setFacing(facingAngle(unit));
+    this.view.requestRender();
   }
 
-  _makeGrayscale(mesh) {
-    const DULL = 0.55;
-    mesh.traverse((child) => {
-      const mat = ensureOwnedMaterial(child);
-      if (!mat?.color) return;
-      const c = mat.userData.baseColor || mat.color;
-      const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-      const gray = Math.max(0, Math.min(1, luminance * DULL));
-      mat.color.setRGB(gray, gray, gray);
-    });
-  }
+  // --- end-of-turn facing choice ---
 
   setFacingMode(active) {
     this._facingMode = !!active;
     this.updatePointer();
   }
 
-  syncFacing(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (mesh) setMeshFacing(mesh, facingAngle(unit));
-    this.view.requestRender();
-  }
-
   showFacingArrow(unitId) {
-    const mesh = this.meshes.get(unitId);
-    if (!mesh) return;
-    this.facingArrow.removeFromParent();
-    mesh.add(this.facingArrow);
-    this.facingArrow.position.set(0, 1.2, 0);
-    this.facingArrow.rotation.set(-Math.PI / 2, 0, Math.PI);
-    this.facingArrow.visible = true;
+    if (!this.figures.has(unitId)) return;
+    this._dropMarker('_arrow');
+    this._arrow = { unitId, sprite: this.fx.sprite('chevron', { color: 0x44aaff }) };
     this.view.requestRender();
   }
 
   setFacingPreview(unitId, facing) {
-    const mesh = this.meshes.get(unitId);
-    if (!mesh || !facing) return;
-    setMeshFacing(mesh, Math.atan2(facing.dx, facing.dy));
+    const fig = this.figures.get(unitId);
+    if (!fig || !facing) return;
+    fig.setFacing(Math.atan2(facing.dx, facing.dy));
     this.view.requestRender();
   }
 
   hideFacingArrow() {
-    this.facingArrow.visible = false;
-    this.facingArrow.removeFromParent();
-    this.view.scene.add(this.facingArrow);
+    this._dropMarker('_arrow');
     this.view.requestRender();
   }
 
-  _makeFacingArrow() {
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(0.12, 0.35, 8),
-      new THREE.MeshBasicMaterial({ color: 0x44aaff }),
-    );
-    cone.visible = false;
-    return cone;
+  _dropMarker(name) {
+    this[name]?.sprite?.free();
+    this[name] = null;
   }
 
   // --- borders + turn pointer ---
 
-  _makeBorderGeometry(size, thickness) {
-    const half = size / 2;
-    const inner = half - thickness;
-    const shape = new THREE.Shape();
-    shape.moveTo(-half, -half); shape.lineTo(half, -half); shape.lineTo(half, half); shape.lineTo(-half, half); shape.lineTo(-half, -half);
-    const hole = new THREE.Path();
-    hole.moveTo(-inner, -inner); hole.lineTo(inner, -inner); hole.lineTo(inner, inner); hole.lineTo(-inner, inner); hole.lineTo(-inner, -inner);
-    shape.holes.push(hole);
-    return new THREE.ShapeGeometry(shape);
+  /** Team-colored frames under the units, one instanced draw call. */
+  _makeBorders() {
+    const half = TILE_SIZE / 2, inner = half - TILE_BORDER_THICKNESS;
+    const square = (r) => [[-r, -r], [r, -r], [r, r], [-r, r]].map(([x, y]) => new THREE.Vector2(x, y));
+    const shape = new THREE.Shape(square(half));
+    shape.holes.push(new THREE.Path(square(inner)));
+    const geo = new THREE.ShapeGeometry(shape);
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85 }), 64);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    return mesh;
   }
 
   updateBorders(excludeUnitId = null) {
-    const units = this.state.units;
-    const sig = units.filter((u) => u.hp > 0 && u.id !== excludeUnitId).map((u) => `${u.id},${u.x},${u.y},${u.player}`).sort().join('|');
-    if (this._borderSig === sig && this._borderExclude === excludeUnitId) return;
-    this._borderSig = sig;
-    this._borderExclude = excludeUnitId;
-
-    while (this.bordersGroup.children.length) this.bordersGroup.remove(this.bordersGroup.children[0]);
-
-    units.filter((u) => u.hp > 0 && u.id !== excludeUnitId).forEach((unit) => {
-      const p = this.view.worldPos(unit.x, unit.y);
-      const y = this.view.surfaceY(unit.x, unit.y) + 0.02;
-      const mat = BORDER_MATS[unit.player] || BORDER_MATS[1];
-      const mesh = new THREE.Mesh(this.borderGeo, mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(p.x, y, p.z);
-      this.bordersGroup.add(mesh);
-    });
+    const units = this.state.units.filter((u) => u.hp > 0 && u.id !== excludeUnitId);
+    const m = new THREE.Matrix4(), color = new THREE.Color(), pos = new THREE.Vector3();
+    this.borders.count = Math.min(units.length, this.borders.instanceMatrix.count);
+    for (let i = 0; i < this.borders.count; i++) {
+      const u = units[i];
+      this.view.worldPos(u.x, u.y, pos);
+      this.borders.setMatrixAt(i, m.makeTranslation(pos.x, pos.y + 0.014, pos.z));
+      this.borders.setColorAt(i, color.setHex(TEAM_COLOR[u.player] ?? TEAM_COLOR[1]));
+    }
+    this.borders.instanceMatrix.needsUpdate = true;
+    if (this.borders.instanceColor) this.borders.instanceColor.needsUpdate = true;
     this.view.requestRender();
-  }
-
-  _makeTurnPointer() {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 6), new THREE.MeshBasicMaterial({ color: 0x7ba3f5 }));
-    cone.rotation.x = Math.PI;
-    cone.visible = false;
-    return cone;
   }
 
   updatePointer() {
-    const state = this.state;
-    const colors = { 1: 0x7ba3f5, 2: 0xee7a8f };
-    const hide = () => {
-      this.turnPointer.visible = false;
-      this.turnPointer.removeFromParent();
-      this.view.scene.add(this.turnPointer);
-    };
-    if (state.phase !== 'playing' || state.initiativeOrder.length === 0 || this._facingMode) return hide();
-    const unit = state.getActiveUnit();
-    if (!unit || unit.hp <= 0) return hide();
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) { this.turnPointer.visible = false; return; }
-    this.turnPointer.removeFromParent();
-    mesh.add(this.turnPointer);
-    this.turnPointer.position.set(0, 1.15, 0);
-    if (this.turnPointer.material) this.turnPointer.material.color.setHex(colors[unit.player] ?? colors[1]);
-    this.turnPointer.visible = true;
+    const { state } = this;
+    const live = state.phase === 'playing' && state.initiativeOrder.length > 0 && !this._facingMode;
+    const unit = live ? state.getActiveUnit() : null;
+    const fig = unit && unit.hp > 0 ? this.figures.get(unit.id) : null;
+
+    if (this._pointer) this.figures.get(this._pointer.unitId)?.outline(0, 0);
+    this._dropMarker('_pointer');
+    if (fig) {
+      const color = POINTER_COLOR[unit.player] ?? POINTER_COLOR[1];
+      this._pointer = { unitId: unit.id, sprite: this.fx.sprite('cursor', { color }) };
+      fig.outline(color, 1);
+    }
     this.view.requestRender();
   }
 
-  // --- tween helper ---
+  // --- choreography helpers ---
 
-  _run(duration, onUpdate, ease = easeInOutQuad) {
+  _run(duration, onUpdate, ease = linear) {
     return new Promise((resolve) => {
       this.tween.add({ duration, ease, onUpdate: (e) => { onUpdate(e); this.view.requestRender(); }, onComplete: resolve });
+    });
+  }
+
+  /** Hold a figure's idle stance back while `action` animates it. */
+  async _perform(fig, action) {
+    fig.busy++;
+    fig.idle(0);
+    try {
+      await action();
+    } finally {
+      fig.busy--;
+      if (!fig.busy && !fig.dying) this._rest(fig);
+      this.view.requestRender();
+    }
+  }
+
+  /** Turn towards a tile; returns the ground direction and distance to it. */
+  _aim(fig, target) {
+    const to = this.view.worldPos(target.x, target.y);
+    const dx = to.x - fig.position.x, dz = to.z - fig.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 1e-3) fig.setFacing(Math.atan2(dx, dz));
+    return { to, dist, dx: dist ? dx / dist : 0, dz: dist ? dz / dist : 1 };
+  }
+
+  _posOf(target) {
+    return this.figures.get(target.id)?.position ?? this.view.worldPos(target.x, target.y);
+  }
+
+  /** Leave a fading copy of the figure behind. */
+  _afterimage(fig, color = 0xffffff, strength = 0.5) {
+    const fade = this.afterimages.capture(fig, color);
+    this._run(210, (t) => fade(strength * (1 - t)));
+  }
+
+  /** Jump between two points in an arc, trailing afterimages. */
+  async _leap(fig, from, to, duration, height, onUpdate, trail = null) {
+    let images = 0;
+    await this._run(duration, (t) => {
+      fig.position.lerpVectors(from, to, t);
+      fig.lift = arc(t) * height;
+      onUpdate?.(t);
+      if (trail != null && t > (images + 0.5) / 3) { images++; this._afterimage(fig, trail); }
+    });
+    fig.lift = 0;
+  }
+
+  _strikeFx(style, color, target, aim, i, weight) {
+    const at = this._posOf(target);
+    const mirrored = i % 2 === 1;
+    if (style === 'claw') this.fx.slash(at, aim.dx, aim.dz, { color, claw: true, mirrored, scale: 1.2 });
+    else if (style === 'stab') {
+      // The thrust streaks from the spear point into the target.
+      const back = Math.min(0.35, aim.dist * 0.2);
+      this.fx.stab(new THREE.Vector3(at.x - aim.dx * back, at.y, at.z - aim.dz * back), aim.dx, aim.dz, { color });
+    } else if (style === 'slash') this.fx.slash(at, aim.dx, aim.dz, { color, mirrored, scale: 1.1 * weight });
+    this.fx.impact(at, { color, scale: (style === 'blow' ? 1.35 : 1) * weight });
+    if (style === 'blow' || weight > 1.2) this.fx.ripple(at, { color, scale: weight });
+    this.view.shake(0.045 * weight ** 2);
+  }
+
+  /** Report a hit to the sim with its direction known to the victim's reaction. */
+  _land(aim, weight, report) {
+    this._blow = { dx: aim.dx, dz: aim.dz, weight };
+    report?.();
+    this._blow = null;
+  }
+
+  /**
+   * Close-range attack: crouch, leap in with the weapon drawn back, whip through the
+   * target, freeze for a beat on impact, follow through and hop home. Fighters with
+   * reach plant their feet and lunge a short step instead.
+   */
+  async _melee(fig, target, { style, color, weight = 1, range = 1, strikes = 1, onStrike }) {
+    const role = 'strike';
+    const strikeAt = STRIKE_AT[fig.animFor(role)] ?? 0.5;
+    const start = fig.position.clone();
+    const aim = this._aim(fig, target);
+    const dir = new THREE.Vector3(aim.dx, 0, aim.dz);
+    const reaching = range >= 2;
+    const step = Math.max(0, aim.dist - STRIKE_DISTANCE[reaching ? 2 : 1]);
+    const near = start.clone().addScaledVector(dir, step);
+    const back = start.clone().addScaledVector(dir, reaching ? -0.14 : -0.24);
+
+    await this._run(CROUCH_MS * weight, (t) => {
+      const e = easeOut(t);
+      fig.position.lerpVectors(start, back, e);
+      fig.pose(role, strikeAt * 0.35 * t);
+      fig.lean = -0.3 * e;
+      fig.stretch(1 + 0.1 * e, 1 - 0.15 * e);
+    });
+    const height = reaching ? 0.05 : 0.2 + step * 0.16;
+    await this._leap(fig, back, near, (LEAP_MS + step * 55) * (reaching ? 0.7 : 1) * weight, height, (t) => {
+      fig.pose(role, strikeAt * lerp(0.35, 0.85, t));
+      fig.lean = lerp(-0.3, -0.5, easeOut(t));
+      fig.stretch(lerp(1.1, 0.95, t), lerp(0.85, 1.1, easeOut(t)));
+    }, color);
+
+    for (let i = 0; i < strikes; i++) {
+      if (i > 0) {
+        await this._run(REWIND_MS * weight, (t) => {
+          fig.pose(role, strikeAt * lerp(0.4, 0.85, t));
+          fig.lean = lerp(0.2, -0.45, easeOut(t));
+          fig.stretch(1 + 0.05 * arc(t), 1 - 0.06 * arc(t));
+        });
+      }
+      await this._whip(fig, role, strikeAt, weight, reaching);
+      this._strikeFx(style, color, target, aim, i, weight);
+      this._land(aim, weight, () => onStrike?.(i));
+      await this._followThrough(fig, role, strikeAt, weight, i < strikes - 1 ? 0.45 : 1);
+    }
+
+    await this._leap(fig, near, start, RETREAT_MS * (reaching ? 0.7 : 1), reaching ? 0.04 : 0.17, (t) => {
+      fig.walk(t * 0.8);
+      fig.lean = -0.18 * arc(t);
+      const land = phase(t, 0.8, 1);
+      fig.stretch(1 + 0.09 * land, 1 - 0.1 * land);
+    });
+    fig.position.copy(start);
+  }
+
+  /** The fast part of a swing: the whole body snaps from drawn back to thrown forward. */
+  _whip(fig, role, strikeAt, weight, reaching = false) {
+    return this._run(WHIP_MS * weight, (t) => {
+      const e = easeIn(t);
+      fig.pose(role, strikeAt * lerp(0.85, 1.02, t));
+      fig.lean = lerp(-0.5, reaching ? 0.62 : 0.55, e);
+      fig.stretch(lerp(0.95, reaching ? 1.12 : 1.08, e), lerp(1.1, 0.9, e));
+    });
+  }
+
+  /** Freeze on contact, then let the weight carry through and settle. */
+  async _followThrough(fig, role, strikeAt, weight, share = 1) {
+    await this._run(HIT_STOP_MS * weight * share, () => fig.pose(role, strikeAt * 1.02));
+    await this._run(FOLLOW_MS * weight * share, (t) => {
+      fig.pose(role, lerp(strikeAt * 1.02, 1, t * share));
+      const s = spring(t, 0.9, 2.6);
+      fig.lean = 0.55 * s;
+      fig.stretch(1 + 0.08 * s, 1 - 0.1 * s);
+    });
+  }
+
+  /** Play a wind-up; with a stage it takes longer, and power gathers all through it. */
+  _windUp(duration, stage, onUpdate) {
+    if (!stage) return this._run(duration, onUpdate);
+    return this._run(CHARGE_MS, (t) => {
+      stage.charge(t, (t * CHARGE_MS) / 1000);
+      onUpdate(chargePose(t), t);
+    });
+  }
+
+  /** Float and tremble a little while the power builds. */
+  _strain(fig, t, height) {
+    const held = phase(t, 0, 0.35) * (1 - easeIn(phase(t, 0.88, 1)));
+    fig.lift = held * (height + 0.05 * Math.sin(t * 9));
+    const shiver = 0.018 * held * t;
+    fig.nudge(shiver * Math.sin(t * 190), shiver * Math.cos(t * 230));
+  }
+
+  /** Draw, release a projectile on the strike frame, recoil; resolves when it lands. */
+  async _shoot(fig, target, look, role, duration, onHit, stage = null) {
+    const aim = this._aim(fig, target);
+    const from = fig.position.clone();
+    from.x += aim.dx * 0.35;
+    from.z += aim.dz * 0.35;
+    const anim = fig.animFor(role);
+    const strikeAt = STRIKE_AT[anim] ?? 0.5;
+    // Bows kick back on release; throws, spells and puffs drive forward.
+    const kick = anim === 'shoot' && !look.drive ? -0.42 : 0.55;
+    const draw = look.arc || anim !== 'shoot' ? -0.45 : -0.2; // lobbed weapons wind up further
+
+    await this._windUp(duration * strikeAt * DRAW_PACE, stage, (t, elapsed) => {
+      fig.pose(role, strikeAt * t);
+      const e = easeOut(t), snap = kick > 0 ? easeIn(phase(t, 0.82, 1)) : 0;
+      fig.lean = lerp(draw * e, kick, snap);
+      fig.stretch(1 - 0.04 * e + 0.1 * snap, 1 + 0.06 * e - 0.14 * snap);
+      if (stage) this._strain(fig, elapsed, 0.14);
+    });
+    if (stage) this._release(fig, stage);
+    const flight = this.fx.projectile(look.projectile || 'orb', from, aim.to, { ...look, scale: stage ? 1.6 : 1, onMove: stage?.fly });
+    if (kick < 0) this.fx.dust(fig.position, 0.8);
+    const recoil = this._run(duration * (1 - strikeAt) + 120, (t) => {
+      fig.pose(role, lerp(strikeAt, 1, t));
+      const s = spring(t, 1.1, 3.2);
+      fig.lean = kick * s;
+      fig.stretch(1 + 0.07 * s, 1 - 0.09 * s);
+      if (kick < 0) fig.nudge(-aim.dx * 0.16 * s, -aim.dz * 0.16 * s);
+    });
+    await flight;
+    stage?.land();
+    const color = look.burst ?? look.color ?? look.trail ?? 0xfff0c0;
+    this.fx.impact(aim.to, { color, scale: stage ? 1.5 : 1 });
+    if (stage) {
+      this.fx.ripple(aim.to, { color, scale: 1.4 });
+      this.fx.burst(aim.to, { color, count: 8, spread: 1 });
+    }
+    if (look.burst != null) {
+      this.fx.burst(aim.to, { color, count: 7, sprite: 'bubble' });
+      this.fx.ripple(aim.to, { color });
+    }
+    this.view.shake(stage ? 0.07 : 0.03);
+    this._land(aim, stage ? 1.1 : 0.8, onHit);
+    await recoil;
+  }
+
+  /** Rise off the ground gathering power, then slam it down. */
+  async _cast(fig, onRelease, stage = null) {
+    const strikeAt = STRIKE_AT[fig.animFor('cast')] ?? 0.5;
+    await this._windUp(CAST_MS * strikeAt * DRAW_PACE, stage, (t) => {
+      fig.pose('cast', strikeAt * t);
+      const e = easeOut(t), slam = easeIn(phase(t, 0.84, 1));
+      fig.lift = lerp(0.3 * e + 0.02 * Math.sin(t * 20), 0, slam);
+      fig.lean = lerp(-0.2 * e, 0.3, slam);
+      fig.stretch(lerp(1 - 0.06 * e, 1.16, slam), lerp(1 + 0.1 * e, 0.82, slam));
+    });
+    fig.lift = 0;
+    if (stage) this._release(fig, stage);
+    stage?.land();
+    this.fx.ripple(fig.position, { color: 0xffffff, scale: 0.8 });
+    this.view.shake(0.03);
+    onRelease?.();
+    await this._run(CAST_MS * (1 - strikeAt), (t) => {
+      fig.pose('cast', lerp(strikeAt, 1, t));
+      const s = spring(t, 1.2, 3.4);
+      fig.lean = 0.3 * s;
+      fig.stretch(1 + 0.16 * s, 1 - 0.18 * s);
+    });
+  }
+
+  /** Charge a weapon with magic before closing in. */
+  async _gather(fig, stage) {
+    const strikeAt = STRIKE_AT[fig.animFor('cast')] ?? 0.5;
+    await this._windUp(0, stage, (t, elapsed) => {
+      fig.pose('cast', strikeAt * t);
+      this._strain(fig, elapsed, 0.14);
+    });
+    this._release(fig, stage);
+  }
+
+  _release(fig, stage) {
+    fig.lift = 0;
+    fig.nudge(0, 0);
+    stage.release();
+    this.bus.emit('spellReleased', {});
+  }
+
+  /** Darken the board around a damaging spell; null while turns are being skipped. */
+  _stageFor(fig, target, look) {
+    if (this.tween.timeScale > SKIP_PACE) return null;
+    const aim = this._aim(fig, target);
+    const overhead = look.kind === 'holy';
+    const hands = fig.position.clone();
+    if (!overhead) hands.add(this._scratch.set(aim.dx * 0.35, 0, aim.dz * 0.35));
+    return this.spells.begin({
+      caster: fig.position, target: this._posOf(target), hands, up: overhead ? 1.5 : 0.7,
+      color: look.color ?? look.burst ?? 0xffe08a,
     });
   }
 
   // --- animator interface (awaited by the sim) ---
 
   async animateMove(unit, path) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh || path.length < 2) return;
-    mesh.userData.poseMode = 'walk';
+    const fig = this.figures.get(unit.id);
+    if (!fig || path.length < 2) return;
     this.updateBorders(unit.id);
+    const points = path.map((p) => this.view.worldPos(p.x, p.y));
+    const tiles = path.length - 1;
+    const duration = (this.state.settings.moveDurationMs || 300) * tiles;
 
-    // One continuous traverse — per-tile ease-in/out made each step hitch like a limp.
-    const points = path.map((p) => this.view.worldPos(p.x, p.y).clone());
-    const segs = [];
-    let totalLen = 0;
-    for (let i = 1; i < points.length; i++) {
-      const len = points[i].distanceTo(points[i - 1]);
-      segs.push({ from: points[i - 1], to: points[i], len, start: totalLen });
-      totalLen += len;
-    }
-    const stepMs = this.state.settings.moveDurationMs || 300;
-    const dur = stepMs * (path.length - 1);
-
-    await this._run(dur, (t) => {
-      const dist = t * totalLen;
-      let seg = segs[segs.length - 1];
-      for (let i = 0; i < segs.length; i++) {
-        if (dist <= segs[i].start + segs[i].len) {
-          seg = segs[i];
-          break;
-        }
-      }
-      const local = seg.len > 1e-8 ? Math.min(1, (dist - seg.start) / seg.len) : 1;
-      mesh.position.lerpVectors(seg.from, seg.to, local);
-
-      const dx = seg.to.x - seg.from.x;
-      const dz = seg.to.z - seg.from.z;
-      if (dx * dx + dz * dz > 1e-6) setMeshFacing(mesh, Math.atan2(dx, dz));
-
-      // Gait follows distance traveled so stride rate stays even across the path.
-      const bob = setWalkPose(mesh, dist / TILE_SIZE);
-      mesh.position.y += bob;
-      // Shadow map is manual-update (autoUpdate off); refresh it each frame so
-      // the cast shadow tracks the unit instead of freezing at the start tile.
-      this.view.invalidateShadows();
-      if (this.cameraFollow) this.cameraFollow(mesh.position);
-    }, linear);
-
-    mesh.position.copy(points[points.length - 1]);
-    resetWalkPose(mesh);
-    syncWoundedBaseY(mesh);
-    mesh.userData.poseMode = 'idle';
+    // The walk cycle does the moving: the body itself keeps its shape.
+    fig.stretch(1, 1);
+    fig.lean = 0;
+    let step = 0;
+    await this._perform(fig, () => this._run(duration, (t) => {
+      const at = Math.min(tiles - 1e-6, t * tiles);
+      const i = Math.floor(at);
+      const from = points[i], to = points[i + 1];
+      fig.position.lerpVectors(from, to, at - i);
+      fig.setFacing(Math.atan2(to.x - from.x, to.z - from.z));
+      const footfall = fig.walk(at);
+      if (footfall < step) this.bus.emit('footstep', { unit });
+      step = footfall;
+      // A light bounce between steps, fading in and out at the ends of the path.
+      fig.lift = arc(footfall) * 0.06 * clamp01(3 * Math.min(at, tiles - at));
+      if (this.cameraFollow) this.cameraFollow(fig.position);
+    }, travelEase(tiles)));
+    fig.position.copy(points[tiles]);
     this.updateBorders();
   }
 
-  async animateAttack(unit, target, strikes, onStrike) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) return;
-    mesh.userData.poseMode = 'attack';
-    const start = this.view.worldPos(unit.x, unit.y).clone();
-    const end = this.view.worldPos(target.x, target.y).clone();
-    const dx = end.x - start.x, dz = end.z - start.z;
-    if (dx * dx + dz * dz > 1e-6) setMeshFacing(mesh, Math.atan2(dx, dz));
-    const range = unit.range != null ? unit.range : 1;
-    const count = Math.max(1, (strikes && strikes.length) || 1);
-    const meleeStyle = range <= 1 ? 'slash' : 'thrust';
-    const dist = Math.hypot(dx, dz);
-    // Close to weapon range: stop just short of the target so meshes don't overlap.
-    const stopGap = TILE_SIZE * (meleeStyle === 'slash' ? 0.14 : 0.22);
+  /** Slide back to where a taken-back move started. */
+  animateReturn(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) return;
+    const from = fig.position.clone(), to = this.view.worldPos(unit.x, unit.y);
+    this.syncFacing(unit);
+    this.updateBorders();
+    this._perform(fig, () => this._run(160, (t) => fig.position.lerpVectors(from, to, easeOut(t))));
+  }
 
-    for (let i = 0; i < count; i++) {
+  async animateAttack(unit, target, strikes, onStrike) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) return;
+    const look = attackLook(unit.class);
+    const range = unit.range ?? 1;
+    const count = Math.max(1, strikes?.length || 1);
+    await this._perform(fig, async () => {
       if (range > 2) {
-        await this._fireProjectile(start, end, 0xffcc44);
-        if (onStrike) onStrike(i);
-      } else {
-        const baseY = start.y;
-        const lungeTarget = start.clone();
-        if (dist > 1e-6) {
-          const lungeDist = Math.max(0, dist - stopGap);
-          lungeTarget.add(new THREE.Vector3(dx / dist, 0, dz / dist).multiplyScalar(lungeDist));
+        const duration = SHOT_MS[fig.animFor('attack')];
+        const shot = look.projectile ? look : { projectile: 'orb', color: look.color };
+        for (let i = 0; i < count; i++) {
+          await this._shoot(fig, target, shot, 'attack', duration, () => onStrike?.(i));
         }
-        let struck = false;
-        await this._run(MELEE_ATTACK_MS, (t) => {
-          setMeleeAttackPose(mesh, t, { style: meleeStyle });
-          const lunge = meleeLungeFactor(t);
-          mesh.position.lerpVectors(start, lungeTarget, lunge);
-          // Dip slightly on wind-up, rise into the strike.
-          mesh.position.y = baseY + Math.sin(t * Math.PI) * 0.035 * (1 - (mesh.userData.woundedSeverity || 0) * 0.5);
-          if (!struck && t >= 0.36 && onStrike) {
-            struck = true;
-            onStrike(i);
-          }
-          this.view.invalidateShadows();
-        });
-        resetAttackPose(mesh);
-        syncWoundedBaseY(mesh);
+      } else {
+        await this._melee(fig, target, { ...look, style: look.style || 'slash', range, strikes: count, onStrike });
       }
-    }
-    mesh.position.copy(start);
-    syncWoundedBaseY(mesh);
-    mesh.userData.poseMode = 'idle';
+    });
   }
 
   async animateSkill(unit, target, skill, onHit) {
-    // Lance skills — reuse the melee attack lunge (not a projectile).
-    if ((skill?.effectKey === 'pierce' || skill?.effectKey === 'impale') && target) {
-      await this.animateAttack(unit, target, [{}], onHit ? () => onHit() : undefined);
-      this.updateLowHp(unit);
+    const fig = this.figures.get(unit.id);
+    if (!fig) {
+      onHit?.();
       return;
     }
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) {
-      if (onHit) onHit();
-      return;
+    const look = skillLook(skill);
+    const basic = attackLook(unit.class);
+    const onSelf = !target || (target.x === unit.x && target.y === unit.y);
+    const stage = look.charged && !onSelf ? this._stageFor(fig, target, look) : null;
+    try {
+      await this._perform(fig, () => this._playSkill(fig, unit, target, { skill, look, basic, onSelf, stage, onHit }));
+    } finally {
+      stage?.end();
     }
-    mesh.userData.poseMode = 'attack';
-    if (target && (target.x !== unit.x || target.y !== unit.y)) {
-      const start = this.view.worldPos(unit.x, unit.y).clone();
-      const end = this.view.worldPos(target.x, target.y).clone();
-      const dx = end.x - start.x, dz = end.z - start.z;
-      if (dx * dx + dz * dz > 1e-6) setMeshFacing(mesh, Math.atan2(dx, dz));
-      const range = (skill && skill.range) || 1;
-      if (range > 1) {
-        await this._fireProjectile(start, end, 0x66ccff);
-        if (onHit) onHit();
-        mesh.userData.poseMode = 'idle';
-        return;
-      }
-    }
-    // Self / adjacent skill: a quick upward flash; resolve at the peak.
-    const baseY = mesh.position.y;
-    let struck = false;
-    await this._run(220, (e) => {
-      mesh.position.y = baseY + Math.sin(e * Math.PI) * 0.18;
-      if (!struck && e >= 0.45 && onHit) {
-        struck = true;
-        onHit();
-      }
-    });
-    if (!struck && onHit) onHit();
-    mesh.position.y = baseY;
-    mesh.userData.poseMode = 'idle';
-    this.updateLowHp(unit);
   }
 
-  _fireProjectile(start, end, colorHex) {
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-    const proj = new THREE.Mesh(PROJECTILE_GEO, mat);
-    const from = start.clone(); from.y += 0.6;
-    const to = end.clone(); to.y += 0.6;
-    proj.position.copy(from);
-    proj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-    this.view.scene.add(proj);
-    return this._run(PROJECTILE_MS, (e) => proj.position.lerpVectors(from, to, e), (t) => t).then(() => {
-      this.view.scene.remove(proj);
-      mat.dispose();
-    });
+  async _playSkill(fig, unit, target, { skill, look, basic, onSelf, stage, onHit }) {
+    if (look.kind === 'strike' && !onSelf) {
+      if (stage) {
+        await this._gather(fig, stage);
+      } else this.fx.rise(fig.position, { color: look.color, count: 6, duration: 320 });
+      await this._melee(fig, target, {
+        style: look.style || basic.style || 'slash', color: look.color, weight: basic.weight * 1.15,
+        range: Math.min(2, unit.range ?? 1), onStrike: () => { stage?.land(); onHit?.(); },
+      });
+      return;
+    }
+    const glow = look.color ?? look.trail ?? look.burst ?? 0xffe08a;
+    this.fx.sigil(fig.position.clone(), (stage ? CHARGE_MS : CAST_MS) + 200, glow);
+    if (look.kind === 'bolt' && !onSelf) {
+      const role = look.role || 'cast';
+      await this._shoot(fig, target, { trail: look.color, ...look }, role, look.role ? SHOT_MS[fig.animFor(role)] : CAST_MS, onHit, stage);
+      return;
+    }
+    if (!onSelf) this._aim(fig, target);
+    await this._cast(fig, () => {
+      const receivers = onSelf || skill?.target === 'ally' ? [unit, target] : [target];
+      for (const r of new Set(receivers.filter(Boolean))) {
+        const at = this._posOf(r);
+        if (look.kind === 'holy') this.fx.pillar(at, { color: look.color });
+        else this.fx.ripple(at, { color: look.color, scale: 1.2 });
+        this.fx.rise(at, { color: look.color, count: 9 });
+      }
+      onHit?.();
+    }, stage);
   }
 
   animateDeath(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) {
       this.updateBorders();
       this.updatePointer();
       return Promise.resolve();
     }
     const live = this.state.getUnitById(unit.id);
     if (!live || live.hp > 0) return Promise.resolve();
-    mesh.userData.poseMode = 'death';
-    mesh.userData.deathFallSide = Math.random() > 0.5 ? 1 : -1;
-    mesh.userData.deathBaseY = mesh.position.y;
-    return this._run(DEATH_ANIMATION_MS, (e) => {
-      setDeathPose(mesh, e);
-      applyDeathTint(mesh, e);
-      this.view.invalidateShadows();
-    }, easeInOutQuad).then(() => {
-      this.view.invalidateShadows();
+    const blow = this._blow ?? { dx: 0, dz: 0, weight: 1 };
+    fig.dying = true;
+    fig.busy++;
+    fig.outline(0, 0);
+    fig.idle(0);
+    fig.sway = 0;
+    let landed = false;
+    // Thrown back in an arc, crashing to the ground.
+    return this._run(COLLAPSE_MS, (t) => {
+      const fly = phase(t, 0, 0.5);
+      fig.pose('death', t);
+      fig.nudge(blow.dx * 0.4 * easeOut(fly), blow.dz * 0.4 * easeOut(fly));
+      fig.lift = arc(fly) * 0.34;
+      const s = t < 0.5 ? 0 : spring(phase(t, 0.5, 1), 1.4, 4);
+      fig.stretch(1 + 0.16 * s, 1 - 0.2 * s + 0.08 * arc(fly));
+      fig.lean = -0.3 * arc(fly);
+      fig.tint(0xffffff, Math.max(0, 0.85 - t * 5));
+      if (!landed && t >= 0.5) {
+        landed = true;
+        this.fx.dust(fig.position, 1.4);
+        this.view.shake(0.05);
+      }
+    }).then(() => this._run(FADE_MS, (t) => {
+      fig.grey = t;
+      fig.opacity = 1 - t;
+    })).then(() => {
       this.removeUnit(unit);
       this.updatePointer();
     });
   }
 
-  animatePulse(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) return;
-    mesh.userData.poseMode = 'attack';
-    this._run(SUMMON_GROW_MS, (e) => {
-      const s = 1 + Math.sin(e * Math.PI) * 0.18;
-      mesh.scale.setScalar(s);
-    }).then(() => {
-      mesh.userData.poseMode = 'idle';
-      this.updateLowHp(unit);
-    });
+  // --- reactions (fire and forget) ---
+
+  /** White flash, then thrown back along the blow and springing upright again. */
+  animateDamageFlinch(unit, damageRatio) {
+    const fig = this.figures.get(unit.id);
+    if (!fig || fig.dying) return;
+    const blow = this._blow;
+    const force = Math.min(1.2, 0.5 + damageRatio * 1.5) * (blow?.weight ?? 0.8);
+    const right = new THREE.Vector3().setFromMatrixColumn(this.view.camera.matrixWorld, 0);
+    const side = blow ? blow.dx * right.x + blow.dz * right.z : Math.random() - 0.5;
+    this._perform(fig, () => this._run(FLINCH_MS, (t) => {
+      if (fig.dying) return;
+      const push = blow ? 0.3 * force * (t < 0.16 ? easeOut(t / 0.16) : 1 - easeOut(phase(t, 0.3, 1))) : 0;
+      const s = spring(t, 1.8, 3.6);
+      fig.nudge((blow?.dx ?? 0) * push, (blow?.dz ?? 0) * push);
+      fig.lift = arc(phase(t, 0, 0.5)) * 0.14 * force;
+      fig.sway = (Math.abs(side) > 0.2 ? Math.sign(side) : side * 2) * 0.55 * force * s;
+      fig.stretch(1 + 0.16 * force * s, 1 - 0.18 * force * s);
+      if (t < 0.18) fig.tint(0xffffff, 0.85);
+      else fig.tint(0xd02030, 0.45 * Math.min(1, force) * (1 - t));
+    }));
   }
 
-  animateLevelUp(unit) {
-    const mesh = this.meshes.get(unit.id);
-    if (!mesh) return;
-    mesh.userData.poseMode = 'attack';
-    // Spin a full turn for flair, then restore the original facing so the unit
-    // doesn't end up pointing a new direction after leveling up.
-    const baseRot = mesh.userData.facingYaw ?? mesh.rotation.y;
-    this._run(LEVEL_UP_ANIMATION_MS, (e) => {
-      const s = 1 + Math.sin(e * Math.PI) * 0.25;
-      mesh.scale.setScalar(s);
-      mesh.rotation.y = baseRot + e * Math.PI * 2;
+  /** Duck out of the way when an attack misses. */
+  animateDodge(fig) {
+    if (fig.busy || fig.dying) return;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.view.camera.matrixWorld, 0);
+    let imaged = false;
+    this._perform(fig, () => this._run(DODGE_MS, (t) => {
+      const k = t < 0.35 ? easeOut(t / 0.35) : 1 - easeOut(phase(t, 0.5, 1));
+      fig.nudge(right.x * k * 0.42, right.z * k * 0.42);
+      fig.sway = k * 0.35;
+      fig.lift = arc(phase(t, 0, 0.5)) * 0.12;
+      fig.stretch(1 + 0.05 * k, 1 - 0.08 * k);
+      if (!imaged && t > 0.08) { imaged = true; this._afterimage(fig, 0xdfeaff, 0.6); }
+    }));
+  }
+
+  animateKnockback(unit, to) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) return;
+    const from = fig.position.clone();
+    const end = this.view.worldPos(to.gx, to.gy);
+    this.updateBorders();
+    this._perform(fig, () => this._run(KNOCKBACK_MS, (t) => {
+      fig.position.lerpVectors(from, end, easeOut(t));
     }).then(() => {
-      setMeshFacing(mesh, baseRot);
-      mesh.userData.poseMode = 'idle';
-      this.updateLowHp(unit);
-    });
+      fig.position.copy(end);
+      this.fx.dust(end, 1.2);
+    }));
+  }
+
+  /** Crouch, hop, land: pickup collected or buff received. */
+  animatePulse(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig || fig.dying) return;
+    this.fx.ripple(fig.position, { color: 0xffe9a0 });
+    this._perform(fig, () => this._run(520, (t) => this._hop(fig, t, 0.42)));
+  }
+
+  /** Jump cycle: anticipation, flight and a springy landing. */
+  _hop(fig, t, height) {
+    const crouch = arc(phase(t, 0, 0.22)), fly = phase(t, 0.18, 0.68), land = phase(t, 0.68, 1);
+    const s = t > 0.68 ? spring(land, 1.2, 3.4) : 0;
+    fig.lift = arc(fly) * height;
+    fig.stretch(1 + 0.12 * crouch - 0.07 * arc(fly) + 0.13 * s, 1 - 0.16 * crouch + 0.11 * arc(fly) - 0.16 * s);
+    return fly;
+  }
+
+  /** Victory leap with a full spin inside a column of light. */
+  animateLevelUp(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig || fig.dying) return;
+    fig.level = unit.level;
+    this.fx.pillar(fig.position, { color: 0xffe28a, duration: 1000 });
+    this.fx.rise(fig.position, { color: 0xffe9a0, count: 14, duration: 900 });
+    const yaw = fig.facingYaw;
+    this._perform(fig, () => this._run(1000, (t) => {
+      const fly = this._hop(fig, t, 0.75);
+      fig.setFacing(yaw + easeOut(fly) * Math.PI * 2);
+      if (fly > 0.2) fig.pose('cast', Math.min(0.85, fly));
+      fig.tint(0xfff2c0, 0.25 * arc(t));
+    }).then(() => fig.setFacing(yaw)));
   }
 }

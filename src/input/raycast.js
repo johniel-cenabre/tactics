@@ -14,18 +14,7 @@ export function pointerToNdc(container, clientX, clientY) {
 
 function tileHitFromIntersect(world, hit) {
   const o = hit.object;
-  if (o.isInstancedMesh && o.userData.tileGridGround) {
-    const id = hit.instanceId;
-    if (id == null || id < 0) return null;
-    const gxa = o.userData.insideTileGx;
-    const gya = o.userData.insideTileGy;
-    if (gxa && gya && id < gxa.length) return { gx: gxa[id], gy: gya[id] };
-    return null;
-  }
-  if (o.userData.mergedOutsidePick) {
-    return worldPointToTileCoords(world, hit.point);
-  }
-  return null;
+  return o.userData.boardGround ? worldPointToTileCoords(world, hit.point) : null;
 }
 
 /** Walkable path tile surface height (elev=1); used so decoration never blocks picks. */

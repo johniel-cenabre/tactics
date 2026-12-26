@@ -34,13 +34,16 @@ export function getStageIndex(id) {
   return STAGES.findIndex((s) => s.id === id);
 }
 
-/** Human-readable objective lines for the level-select / HUD. */
-export function describeObjectives(objectives) {
+/**
+ * Human-readable objective lines for the level select.
+ * @param {number} [units] units on the field, to word turn limits as rounds
+ */
+export function describeObjectives(objectives, units = 0) {
   const lines = [];
   for (const w of objectives?.win || []) {
     if (w.type === 'eliminate') lines.push('Defeat all enemies');
-    else if (w.type === 'boss') lines.push(`Defeat the boss (${w.tag || 'boss'})`);
-    else if (w.type === 'survive') lines.push(`Survive ${w.turns} turns`);
+    else if (w.type === 'boss') lines.push('Defeat the boss');
+    else if (w.type === 'survive') lines.push(units ? `Survive about ${Math.ceil(w.turns / units)} rounds` : 'Survive until time runs out');
     else if (w.type === 'reach') {
       if (w.unitTag) lines.push(`Escort ${w.unitTag} to the objective`);
       else if (w.target === 'enemyBase') lines.push('Reach the enemy base');
@@ -106,7 +109,7 @@ export const STAGES = [
   {
     id: 'broken-bridge',
     name: 'Broken Bridge',
-    description: 'Two bridges are all that hold the river. Dig in and survive the assault for 8 turns.',
+    description: 'Two bridges are all that hold the river. Dig in and hold out until the assault breaks.',
     map: brokenBridge,
     maxPlayerUnits: 4,
     classPool: {
@@ -189,7 +192,7 @@ export const STAGES = [
   {
     id: 'final-vigil',
     name: 'Final Vigil',
-    description: 'The seer must complete her rite. Hold the redoubt for 12 turns and keep her alive.',
+    description: 'The seer must complete her rite. Hold the redoubt until it is done and keep her alive.',
     map: finalVigil,
     maxPlayerUnits: 4,
     classPool: {

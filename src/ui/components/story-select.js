@@ -2,75 +2,120 @@ import { LitElement, html } from 'lit';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
 import { STAGES, describeObjectives, resolveClassPool } from '../../data/stages.js';
-import { CLASSES } from '../../data/classes.js';
-import { getUnlockedStageIndex } from '../../data/story-progress.js';
+import { stageRounds, stageStars, stageUnitCount } from '../../data/stage-stars.js';
+import { CLASSES, CLASS_KEYS } from '../../data/classes.js';
+import { AI_DIFFICULTY_OPTIONS } from '../../data/ai-config.js';
+import { MAP_TILES, roadTo, STOPS } from '../../data/story-map.js';
+import { assetUrl } from '../../core/asset-url.js';
+import { classPortrait } from './class-portrait.js';
+import { icon } from '../icons.js';
+import { starGoals, starRow } from './star-row.js';
+import './stage-preview.js';
+
+const { w: MAP_W, h: MAP_H } = MAP_TILES;
+/** How far the land is known around the road walked so far, in tiles. */
+const SIGHT = 9.5;
+
+const trail = (points) => points.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('');
 
 class StorySelect extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
-  _unlocked() {
-    return uiState.value.unlockedStageIndex != null
-      ? uiState.value.unlockedStageIndex
-      : getUnlockedStageIndex();
+  constructor() {
+    super();
+    this._picked = null;
   }
 
-  _classNames(stage) {
-    const pool = [...resolveClassPool(stage.classPool)];
-    return pool.map((k) => CLASSES[k]?.name || k).join(', ');
+  _stop(stage, index, current, unlocked, stars) {
+    const locked = index > unlocked;
+    const [x, y] = STOPS[index].at;
+    const goals = stageStars(stage), kept = stars[stage.id] || [];
+    return html`
+      <li style="left:${(x / MAP_W) * 100}%;top:${(y / MAP_H) * 100}%">
+        <button type="button" class="stop ${index === current ? 'on' : ''} ${locked ? 'locked' : ''}" aria-pressed=${index === current}
+          aria-label="Stage ${index + 1}, ${stage.name}${locked ? ', locked' : `, ${kept.length} of ${goals.length} stars`}"
+          @click=${() => { this._picked = index; this.requestUpdate(); }}>
+          <span class="stop-mark">${locked ? icon('lock') : index + 1}</span>
+          <span class="stop-plate">
+            <span class="stop-name">${stage.name}</span>
+            ${locked ? '' : starRow(goals, kept)}
+          </span>
+        </button>
+      </li>`;
+  }
+
+  /** The trail so far in gold, the way ahead faint, and mist over land not reached yet. */
+  _road(unlocked) {
+    const walked = trail(roadTo(unlocked));
+    return html`
+      <svg viewBox="0 0 ${MAP_W} ${MAP_H}" aria-hidden="true">
+        <filter id="mist-edge" filterUnits="userSpaceOnUse" x="-9" y="-9" width=${MAP_W + 18} height=${MAP_H + 18}><feGaussianBlur stdDeviation="1.5" /></filter>
+        <mask id="mist"><rect width=${MAP_W} height=${MAP_H} fill="#fff" />
+          <path d=${walked || 'M0 0'} fill="none" stroke="#000" stroke-width=${SIGHT} stroke-linecap="round" stroke-linejoin="round" filter="url(#mist-edge)" /></mask>
+        <rect class="mist" width=${MAP_W} height=${MAP_H} mask="url(#mist)" />
+        <path class="trail" d=${trail(roadTo(STOPS.length - 1))} />
+        <path class="trail walked" d=${walked} />
+      </svg>`;
+  }
+
+  /** On small screens the map scrolls: start at the current stop. */
+  updated() {
+    const open = uiState.value.screen === 'story-select';
+    if (open && !this._shown) {
+      const map = this.querySelector('.story-map'), stop = this.querySelector('.stop.on').parentElement;
+      map.scrollLeft = stop.offsetLeft - map.clientWidth / 2;
+    }
+    this._shown = open;
+  }
+
+  _details(stage, locked, stars) {
+    const pool = resolveClassPool(stage.classPool);
+    const goals = stageStars(stage), kept = stars[stage.id] || [];
+    return html`
+      <section class="panel stage-details" aria-live="polite" aria-label="${stage.name}">
+        <stage-preview .stage=${stage}></stage-preview>
+        <h2 class="title">${stage.name}</h2>
+        <p>${stage.description}</p>
+        <ul class="stage-goals">${describeObjectives(stage.objectives, stageUnitCount(stage)).map((o) => html`<li>${o}</li>`)}</ul>
+        <p class="stage-facts">Bring ${stage.maxPlayerUnits} units. About ${stageRounds(stage)} rounds.</p>
+        ${starGoals(goals, kept)}
+        <h3>${pool.size === CLASS_KEYS.length ? 'Every class can join' : 'Classes you can bring'}</h3>
+        ${pool.size === CLASS_KEYS.length ? '' : html`
+          <ul class="stage-classes">${[...pool].map((k) => html`<li title=${CLASSES[k].name} aria-label=${CLASSES[k].name}>${classPortrait(k)}</li>`)}</ul>`}
+        <button type="button" class="btn btn-gold stage-play" ?disabled=${locked} @click=${() => actions.startStage(stage.id)}>
+          ${locked ? html`${icon('lock')}Clear the stage before it first` : 'Play'}
+        </button>
+      </section>`;
   }
 
   render() {
-    if (uiState.value.screen !== 'story-select') return html``;
-    const unlocked = this._unlocked();
-
+    const s = uiState.value;
+    if (s.screen !== 'story-select') { this._picked = null; return html``; }
+    const unlocked = Math.min(s.unlockedStageIndex, STAGES.length - 1);
+    const current = this._picked ?? unlocked;
+    const total = STAGES.reduce((n, st) => n + (s.stars[st.id]?.length ?? 0), 0);
     return html`
-      <div id="story-select-overlay">
-        <div class="story-select-scroll">
-          <div class="story-select-inner">
-            <header class="story-select-header">
-              <button type="button" class="story-back-btn" @click=${() => actions.toModeSelect()}>← Main menu</button>
-              <h1 class="story-select-title">Story</h1>
-              <p class="story-select-tagline">Draft your squad and complete each stage’s objectives.</p>
-            </header>
-
-            <ul class="story-stage-list" aria-label="Story stages">
-              ${STAGES.map((stage, index) => {
-                const locked = index > unlocked;
-                const objectives = describeObjectives(stage.objectives);
-                return html`
-                  <li>
-                    <article class="story-stage-card ${locked ? 'locked' : ''}">
-                      <div class="story-stage-num">${index + 1}</div>
-                      <div class="story-stage-body">
-                        <h2 class="story-stage-name">${stage.name}</h2>
-                        <p class="story-stage-desc">${stage.description}</p>
-                        <ul class="story-stage-objectives">
-                          ${objectives.map((o) => html`<li>${o}</li>`)}
-                        </ul>
-                        <p class="story-stage-meta">
-                          ${stage.maxPlayerUnits} unit${stage.maxPlayerUnits === 1 ? '' : 's'}
-                          · ${stage.map.w}×${stage.map.h}
-                          ${stage.maxTurns ? html` · ${stage.maxTurns} turns` : ''}
-                        </p>
-                        <p class="story-stage-classes">Classes: ${this._classNames(stage)}</p>
-                      </div>
-                      <div class="story-stage-actions">
-                        ${locked
-                          ? html`<span class="story-locked-label">Locked</span>`
-                          : html`<button type="button" class="mode-play-btn story-play-btn"
-                              @click=${() => actions.startStage(stage.id)}>
-                              <span class="mode-play-text">Play</span>
-                            </button>`}
-                      </div>
-                    </article>
-                  </li>
-                `;
-              })}
-            </ul>
+      <main id="story-select">
+        <header>
+          <button type="button" class="btn" @click=${() => actions.toModeSelect()}>Main menu</button>
+          <h1 class="title">Story</h1>
+          <p class="star-total">${icon('star', 'kept')}${total} of ${STAGES.length * 5}</p>
+          <div class="segments" role="group" aria-label="AI difficulty">
+            ${AI_DIFFICULTY_OPTIONS.map(({ value, label }) => html`
+              <button type="button" aria-pressed=${s.storyDifficulty === value} @click=${() => actions.setStoryDifficulty(value)}>${label}</button>`)}
           </div>
+        </header>
+        <div class="story-body">
+          <div class="panel story-map">
+            <div class="story-land">
+              <img src=${assetUrl('sprites/story-map.webp')} alt="" />
+              ${this._road(unlocked)}
+              <ol>${STAGES.map((stage, i) => this._stop(stage, i, current, unlocked, s.stars))}</ol>
+            </div>
+          </div>
+          ${this._details(STAGES[current], current > unlocked, s.stars)}
         </div>
-      </div>
-    `;
+      </main>`;
   }
 }
 customElements.define('story-select-screen', StorySelect);

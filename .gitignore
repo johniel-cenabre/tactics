@@ -2,3 +2,6 @@
 /src/game.bundle.js
 /src/style.css
 .cursor
+/scripts/sprites/node_modules
+/scripts/sprites/package-lock.json
+/scripts/sprites/.cache

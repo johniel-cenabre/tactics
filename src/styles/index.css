@@ -1,13 +1,13 @@
 /* Style entry point. esbuild bundles these partials (via @import) into style.css.
-   Split by UI concern so each Lit component's styling lives in its own file. */
+   theme.css holds the colors and shared parts; the others lay out one screen each. */
+@import './theme.css';
 @import './base.css';
-@import './turn-menu.css';
-@import './draft.css';
-@import './unit-preview.css';
+@import './class-portrait.css';
+@import './battle.css';
 @import './combat-text.css';
-@import './overlays.css';
+@import './draft.css';
+@import './results.css';
 @import './mode-select.css';
 @import './story-select.css';
 @import './online.css';
 @import './map-editor.css';
-@import './responsive.css';

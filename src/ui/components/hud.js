@@ -1,63 +1,91 @@
 import { LitElement, html } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
-import { CLASSES } from '../../data/classes.js';
+import { actions } from '../actions.js';
+import { icon } from '../icons.js';
+import { play, SPRING, trackMoves } from '../motion.js';
+import { classPortrait } from './class-portrait.js';
+import { rallyStatus } from './rally.js';
+import { crest } from './status.js';
 
-// Top-left HUD: title, turn owner, turns-left counter. Light DOM so the existing
-// #ui CSS applies.
+const LAST_ROUNDS = 3;
+
+// Top of the battle screen: the goal, who acts next, and the menu. Light DOM.
 class Hud extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
-  _objectives(s) {
-    const objs = s.story?.objectives;
-    if (!objs?.length || s.phase === 'draft') return null;
+  /** Slide the portraits along when the order changes; skip it while fast-forwarding. */
+  willUpdate() {
+    const s = uiState.value;
+    const order = s.turnOrder.map((u) => u.id).join();
+    const changed = order !== this._lastOrder && !!this._lastOrder && !s.skipping;
+    this._lastOrder = order;
+    this._slide = changed ? trackMoves(() => this.querySelectorAll('.order-unit'), (el) => el.dataset.id) : null;
+  }
+
+  updated() {
+    this._slide?.();
+    this._slide = null;
+    const { round, phase } = uiState.value;
+    if (phase === 'playing' && this._lastRound && round > this._lastRound) {
+      play(this.querySelector('.hud-round strong'), [{ scale: 1.35 }, {}], { duration: 420, easing: SPRING });
+    }
+    this._lastRound = phase === 'playing' ? round : null;
+  }
+
+  _goals(s) {
+    const goals = s.story?.objectives?.length
+      ? s.story.objectives
+      : [{ text: 'Defeat every enemy' }, { text: 'Or hold the center when the rounds run out' }];
     return html`
-      <ul class="hud-objectives" aria-label="Objectives">
-        ${objs.map((o) => html`
-          <li class="${o.done ? 'done' : ''} ${o.danger ? 'danger' : ''}">${o.text}</li>
-        `)}
-      </ul>
-    `;
+      <section class="panel hud-goals" aria-label="Goals">
+        <h2 class="title">${s.story?.name ?? 'Battle'}</h2>
+        <ul>
+          ${goals.map((g) => html`<li class="${g.done ? 'done' : ''} ${g.danger ? 'warning' : ''}">${g.text}</li>`)}
+        </ul>
+      </section>`;
+  }
+
+  _order(s) {
+    const left = s.roundsLeft;
+    return html`
+      <section class="panel hud-order" aria-label="Turn order">
+        <ol>
+          ${repeat(s.turnOrder, (u) => u.id, (u, i) => html`
+            <li data-id=${u.id} class="order-unit player-${u.player} ${i === 0 ? 'now' : ''} ${u.low ? 'low' : ''}"
+              aria-label="${u.name}, ${u.player === 1 ? 'blue' : 'red'}${i === 0 ? ', acting now' : ''}">
+              ${classPortrait(u.class)}${crest(u.player)}
+            </li>`)}
+        </ol>
+        <p class="hud-round ${left <= LAST_ROUNDS ? 'ending' : ''}">
+          <strong>Round ${s.round}</strong>
+          <span>${left === 1 ? 'Last round' : `${left} rounds left`}</span>
+        </p>
+      </section>`;
   }
 
   render() {
     const s = uiState.value;
-    if (s.screen !== 'game') return html``;
-    const draft = s.phase === 'draft' ? s.draft : null;
-    const player = draft ? draft.player : s.currentPlayer;
-    const turnLabel = draft ? 'Draft' : 'Turn';
-    const turnValue = draft
-      ? (draft.pendingClassKey
-        ? `P${draft.player} · place ${CLASSES[draft.pendingClassKey]?.name || 'unit'}`
-        : `P${draft.player} · pick class`)
-      : `Player ${s.currentPlayer}`;
-    const showTurnsLeft = s.phase === 'playing' && s.turnsLeft != null;
-    const lowTurns = showTurnsLeft && s.turnsLeft <= 10;
-    const instructions = draft
-      ? (draft.pendingClassKey
-        ? 'Click a highlighted base tile to place your unit.'
-        : (draft.isHumanTurn ? 'Choose a class to draft.' : 'Waiting for opponent…'))
-      : (s.actionState?.choosingFacing
-        ? 'Click a tile or unit to choose facing direction.'
-        : 'Select a unit, then click a highlighted tile to move');
+    if (s.screen !== 'game' || s.phase === 'gameover') return html``;
+    const playing = s.phase === 'playing';
+    const { speed } = s.preferences;
     return html`
-      <div id="ui" class="player-${player}">
-        <div class="hud-brand">
-          <h1>TACTICS</h1>
-        </div>
-        <div class="hud-status">
-          <div class="hud-turn-pill turn">
-            <span class="hud-turn-label">${turnLabel}</span>
-            <span id="turn-player">${turnValue}</span>
+      <div id="hud">
+        ${playing ? html`
+          <div class="hud-left">
+            ${this._goals(s)}
+            ${s.rallies.filter((r) => !r.planning).map(rallyStatus)}
           </div>
-          <div class="hud-turns-pill turns-left ${lowTurns ? 'turns-left-low' : ''}" id="turns-left" style="display:${showTurnsLeft ? 'flex' : 'none'}">
-            <span class="hud-turns-label">Left</span>
-            <span id="turns-left-value">${s.turnsLeft}</span>
-          </div>
+          ${this._order(s)}` : ''}
+        <div class="hud-buttons">
+          ${playing ? html`
+            <button type="button" class="panel round-btn" aria-label="Game speed ${speed}×. Press to change." title="Game speed (F)"
+              @click=${() => actions.cycleSpeed()}>${keyed(speed, html`<span class="speed pop">${speed}×</span>`)}</button>` : ''}
+          <button type="button" class="panel round-btn" aria-label="Menu" title="Menu (Esc)"
+            @click=${() => actions.openMenu()}>${icon('menu')}</button>
         </div>
-        ${this._objectives(s)}
-        <p class="hud-instructions instructions">${instructions}</p>
-      </div>
-    `;
+      </div>`;
   }
 }
 customElements.define('hud-bar', Hud);

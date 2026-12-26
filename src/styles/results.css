@@ -1,0 +1,57 @@
+/* Results: outcome, stars, the best unit, what next, and what everyone did. */
+#game-over { display: grid; justify-items: center; align-content: start; gap: 14px; padding-top: max(38px, var(--safe-t)); text-align: center; background: rgb(13 16 34 / 0.8); }
+#game-over > .title { max-width: 24em; font-size: clamp(2rem, 5vw, 3.5rem); }
+#game-over.story-lose > .title { color: #ffb4ab; }
+#game-over > * { animation: rise 0.4s var(--settle) both; }
+#game-over > .title { animation: drop 0.6s var(--spring) both; }
+#game-over > .game-over-top { animation-delay: 0.25s; }
+#game-over > .game-over-actions { animation-delay: 0.35s; }
+#game-over > .game-over-teams { animation-delay: 0.45s; }
+.game-over-rounds { color: var(--parchment-dim); }
+#game-over > .stars .icon { width: 44px; height: 44px; }
+.icon.fresh { animation: star-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+.fresh-1 { animation-delay: 0.16s !important; } .fresh-2 { animation-delay: 0.32s !important; } .fresh-3 { animation-delay: 0.48s !important; } .fresh-4 { animation-delay: 0.64s !important; }
+@keyframes star-pop { from { opacity: 0; transform: scale(2.4) rotate(-40deg); } }
+
+.game-over-top { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 14px; text-align: left; }
+.best-unit { display: flex; gap: 16px; padding: 14px; min-width: 320px; }
+.best-unit-portrait { width: 104px; border-radius: 5px; }
+.best-unit .title { margin-bottom: 12px; font-size: 1.75rem; }
+.star-panel { display: grid; align-content: center; padding: 14px 20px; }
+.star-goals { display: grid; gap: 6px; list-style: none; }
+.star-goals li { display: flex; align-items: center; gap: 9px; color: var(--parchment-dim); }
+.star-goals li.kept { color: var(--parchment); }
+.star-goals .icon { width: 20px; height: 20px; }
+.star-goals strong { margin-left: 5px; color: #ffcf5c; }
+
+.game-over-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 4px 0; }
+.game-over-actions .btn { min-width: 140px; min-height: 50px; }
+
+.game-over-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); align-items: start; gap: 14px; width: min(1020px, 100%); }
+.results, .class-record table { width: 100%; border-spacing: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.results { padding: 8px 16px 12px; }
+.results caption { padding: 0 0 8px; text-align: left; font-weight: 600; }
+.results caption strong { margin-left: 8px; color: #ffcf5c; }
+.results :is(th, td), .class-record :is(th, td) { padding: 5px 0 5px 12px; font-weight: 400; }
+.results thead th, .class-record thead th { font-size: 0.875rem; color: var(--parchment-dim); }
+.results tbody th { display: flex; align-items: center; gap: 10px; padding-left: 0; text-align: left; font-weight: 600; line-height: 1.15; }
+.results tbody small { display: block; font-weight: 400; font-size: 0.8125rem; color: var(--parchment-dim); }
+.results .class-portrait { width: 33px; border-radius: 3px; }
+.results th:first-child, .class-record th:first-child { text-align: left; padding-left: 0; }
+.results .fallen { color: var(--parchment-dim); }
+.results .fallen .class-portrait { filter: grayscale(1) brightness(0.65); }
+.class-record { width: min(1020px, 100%); padding: 12px 16px; text-align: left; }
+.class-record summary { cursor: pointer; }
+.class-record tbody th { text-transform: capitalize; }
+
+@media (max-height: 520px) {
+  #game-over { gap: 9px; padding-top: 14px; }
+  #game-over > .title { font-size: 1.75rem; }
+  .game-over-rounds { display: none; }
+  #game-over > .stars .icon { width: 32px; height: 32px; }
+  .best-unit { padding: 9px; min-width: 260px; }
+  .best-unit-portrait { width: 66px; }
+  .best-unit .title { margin-bottom: 6px; font-size: 1.25rem; }
+  .star-panel { padding: 8px 14px; font-size: 0.875rem; }
+  .star-goals { gap: 2px; }
+}

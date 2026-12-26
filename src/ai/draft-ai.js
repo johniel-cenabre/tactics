@@ -1,11 +1,16 @@
 // Draft AI: produces draftPick / draftPlace intents for CPU-controlled players.
-// Mirrors the original preference scoring (balanced lineup, tanky, aggressive,
-// scout, ranged, caster, random, custom). It only decides; the command bus applies.
+// Preferences: strongest by measured win rate, balanced lineup, tanky, aggressive,
+// scout, ranged, caster, random, custom. It only decides; the command bus applies.
 
 import { CLASS_KEYS, CLASSES, CLASS_STAT_VARIANCE } from '../data/classes.js';
 import { AI_DRAFT_CUSTOM_ORDER, CLASS_DRAFT_ROLE, getBalancedTargets } from '../data/draft-config.js';
+import { AI_DIFFICULTY, DEFAULT_AI_DIFFICULTY } from '../data/ai-config.js';
+import { CLASS_WIN_RATES } from '../data/class-win-rates.js';
 import { getCurrentDraftPlayer } from '../sim/draft.js';
 import { pickSpreadPlacementTile } from './helpers.js';
+
+/** 'strongest' picks at random among this many top classes, so line-ups vary. */
+const STRONGEST_POOL = 3;
 
 export class DraftAI {
   constructor({ state, controller, bus, isCPU }) {
@@ -64,10 +69,15 @@ export class DraftAI {
     const avail = this.state.draft.availableClasses;
     const available = CLASS_KEYS.filter((k) => avail.has(k));
     if (available.length === 0) return null;
-    const pref = this.state.aiDraftPreference || 'balanced';
+    let pref = this.state.aiDraftPreference || 'auto';
+    if (pref === 'auto') pref = (AI_DIFFICULTY[this.state.aiDifficulty] ?? AI_DIFFICULTY[DEFAULT_AI_DIFFICULTY]).draft;
     const C = (k) => CLASSES[k] || {};
 
     if (pref === 'random') return available[Math.floor(this.state.rng.next() * available.length)];
+    if (pref === 'strongest') {
+      const ranked = available.sort((a, b) => (CLASS_WIN_RATES[b] ?? 0) - (CLASS_WIN_RATES[a] ?? 0));
+      return ranked[Math.floor(this.state.rng.next() * Math.min(STRONGEST_POOL, ranked.length))];
+    }
     if (pref === 'custom') return AI_DRAFT_CUSTOM_ORDER.find((k) => avail.has(k)) || available[0];
 
     const best2 = (a, b) => {

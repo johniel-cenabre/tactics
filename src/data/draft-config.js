@@ -3,6 +3,8 @@
 import { CLASS_KEYS } from './classes.js';
 
 export const AI_DRAFT_PREFERENCE_OPTIONS = [
+  { value: 'auto', label: 'Match difficulty' },
+  { value: 'strongest', label: 'Strongest (best win rates)' },
   { value: 'balanced', label: 'Balanced (lineup mix)' },
   { value: 'tanky', label: 'Tanky (HP + VIT)' },
   { value: 'aggressive', label: 'Aggressive (STR + AGI)' },
@@ -35,6 +37,15 @@ export const CLASS_DRAFT_ROLE = (() => {
   }
   return out;
 })();
+
+/** How roles are named and explained to players. */
+export const ROLE_LABELS = {
+  tank: { name: 'Tank', hint: 'Tough front line' },
+  melee: { name: 'Fighter', hint: 'Fast, hard-hitting at close range' },
+  support: { name: 'Support', hint: 'Heals and strengthens allies' },
+  ranged: { name: 'Ranged', hint: 'Attacks from a distance' },
+  caster: { name: 'Caster', hint: 'Powerful skills, fragile body' },
+};
 
 /** Target count per role, scaled to lineup size. */
 export function getBalancedTargets(lineupSize) {

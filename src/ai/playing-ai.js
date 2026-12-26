@@ -1,5 +1,5 @@
-// Playing-phase AI. Produces one intent per activation through the command bus.
-// Decision logic mirrors the original cascade: skills, attacks, powerups, retreat,
+// The Easy CPU, and the habits Normal falls back on. Produces one intent per
+// activation. Decision logic mirrors the original cascade: skills, attacks, powerups, retreat,
 // turn-limit center rush, and level-2 base leveling.
 
 import { getAvailableSkills, getSkillTargetTiles } from '../sim/skills.js';
@@ -456,7 +456,7 @@ export function decidePlayingIntent(state, unit) {
     if (target) return attackIntent(unit, target);
   }
 
-  if (skipSkills) {
+  if (skipSkills && !state.hasMoved) {
     const m = attemptMoveWithinAttackRange(state, unit, attackRange, enemies, reachableTiles);
     if (m) return m;
   }
@@ -538,59 +538,4 @@ export function decidePlayingIntent(state, unit) {
   }
 
   return endTurnWithFacing(state, unit);
-}
-
-export class PlayingAI {
-  constructor({ state, controller, bus, isCPU }) {
-    this.state = state;
-    this.controller = controller;
-    this.bus = bus;
-    this.isCPU = isCPU;
-    this._busy = false;
-
-    const tick = () => this._maybeAct();
-    const endFacing = () => this._endWithFacing();
-    bus.on('playingStarted', tick);
-    bus.on('turnChanged', tick);
-    bus.on('actionResolved', tick);
-    bus.on('initiativeChanged', tick);
-    bus.on('turnEndRequested', endFacing);
-  }
-
-  async _endWithFacing() {
-    const state = this.state;
-    if (state.phase !== 'playing' || !this.isCPU(state.currentPlayer)) return;
-    if (!state.hasMoved || !state.hasAttacked) return;
-    const unit = state.getActiveUnit();
-    if (!unit || unit.hp <= 0) {
-      await this.controller.dispatch({ type: 'endTurn' });
-      return;
-    }
-    await this.controller.dispatch(endTurnWithFacing(state, unit));
-  }
-
-  _maybeAct() {
-    const state = this.state;
-    if (state.phase !== 'playing' || this._busy) return;
-    if (!this.isCPU(state.currentPlayer)) return;
-    this._busy = true;
-    setTimeout(() => this._act(), 350);
-  }
-
-  async _act() {
-    const state = this.state;
-    try {
-      if (state.phase !== 'playing' || !this.isCPU(state.currentPlayer)) return;
-      const unit = state.getActiveUnit();
-      if (!unit || unit.hp <= 0) {
-        await this.controller.dispatch({ type: 'endTurn' });
-        return;
-      }
-      const intent = decidePlayingIntent(state, unit);
-      await this.controller.dispatch(intent || endTurnWithFacing(state, unit));
-    } finally {
-      this._busy = false;
-      if (!(state.hasMoved && state.hasAttacked)) this._maybeAct();
-    }
-  }
 }

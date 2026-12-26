@@ -9,6 +9,8 @@ export const actions = {
   toModeSelect: () => {},
   /** Open the story level-select screen. */
   openStorySelect: () => {},
+  /** Choose the CPU strength for story stages. */
+  setStoryDifficulty: (_level) => {},
   /** Start a story stage by id. */
   startStage: (_stageId) => {},
   /** Retry the current story stage. */
@@ -21,10 +23,44 @@ export const actions = {
   attack: () => {},
   /** Turn menu: enter skill targeting by available-skill index. */
   skill: (_index) => {},
+  /** Turn menu: open or close the skill list. */
+  openSkills: () => {},
+  /** Carry out the action being previewed. */
+  confirmAction: () => {},
+  /** Take back the active unit's move. */
+  undoMove: () => {},
   /** Turn menu: end the current unit's turn. */
   endTurn: () => {},
-  /** Cancel current targeting/selection. */
+  /** Accept the direction the active unit is facing. */
+  confirmFacing: () => {},
+  /** Leave attack or skill targeting, or the rally plan. */
   cancel: () => {},
+
+  // --- Rally: chosen units gather at one spot ---
+  /** Turn menu: choose who gathers where. */
+  planRally: () => {},
+  startRally: () => {},
+  /** Put a unit in the rally or take it out. */
+  toggleRallyUnit: (_player, _unitId) => {},
+  stopRally: (_player) => {},
+
+  /** Show or hide the tiles enemies could strike. */
+  toggleDanger: () => {},
+  /** Keep an element beside a unit on the board (null lets go). */
+  followUnit: (_unitId, _el) => {},
+  /** Show the HP a unit would be left with on its bar (null clears it). */
+  previewDamage: (_unitId, _hpAfter) => {},
+
+  // --- Match menu and preferences ---
+  openMenu: () => {},
+  closeMenu: () => {},
+  restart: () => {},
+  quit: () => {},
+  setPreference: (_key, _value) => {},
+  cycleSpeed: () => {},
+  /** Fast-forward to the player's next turn. */
+  skipTurn: () => {},
+  playSound: (_name) => {},
 
   // --- Online (WebRTC copy/paste signaling) ---
   /** Open the online connect overlay for the given match config. */

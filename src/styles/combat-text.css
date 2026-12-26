@@ -10,30 +10,39 @@
 .combat-text-float {
   position: absolute;
   font-weight: 800;
-  font-size: 1.1rem;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.5);
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  /* Hard outline so numbers read over busy pixel art. */
+  text-shadow:
+    2px 0 0 #14101c, -2px 0 0 #14101c, 0 2px 0 #14101c, 0 -2px 0 #14101c,
+    1px 1px 0 #14101c, -1px 1px 0 #14101c, 1px -1px 0 #14101c, -1px -1px 0 #14101c,
+    0 4px 0 rgba(20, 16, 28, 0.55);
   white-space: nowrap;
   transform: translate(-50%, -100%);
   animation: combat-text-float 1.4s ease-out forwards;
   -webkit-font-smoothing: antialiased;
 }
 .combat-text-float.miss { color: #ffffff; }
-.combat-text-float.damage { color: #f85149; }
-.combat-text-float.heal { color: #3fb950; }
-.combat-text-float.buff { color: #3fb950; }
-.combat-text-float.debuff { color: #d29922; }
+.combat-text-float.damage { color: #ff6a5e; }
+.combat-text-float.heal { color: #6bea84; }
+.combat-text-float.buff { color: #6bea84; }
+.combat-text-float.debuff { color: var(--amber); }
 .combat-text-float.skill-name { color: #ffffff; }
 .combat-text-float.levelup { font-size: 0.95rem; color: #f0f6fc; }
-.combat-text-float.level2 { color: #e68600; }
-.combat-text-float.level3 { color: #a855f7; }
+.combat-text-float.level2 { color: var(--amber); }
+.combat-text-float.level3 { color: var(--violet); }
 @keyframes combat-text-float {
-  0% { opacity: 1; transform: translate(-50%, -100%); }
-  100% { opacity: 0; transform: translate(-50%, -180%); }
+  0% { opacity: 0; transform: translate(-50%, -60%) scale(0.5); }
+  10% { opacity: 1; transform: translate(-50%, -150%) scale(1.3); }
+  22% { transform: translate(-50%, -100%) scale(1); }
+  30% { transform: translate(-50%, -112%) scale(1); }
+  38%, 70% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -170%) scale(1); }
 }
 
 @media (min-height: 521px) and (min-width: 769px) {
   .combat-text-float {
-    font-size: 1.25rem;
+    font-size: 1.5rem;
   }
-  .combat-text-float.levelup { font-size: 1rem; }
+  .combat-text-float.levelup { font-size: 1.15rem; }
 }

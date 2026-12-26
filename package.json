@@ -7,6 +7,8 @@
     "build": "esbuild src/main.js --bundle --format=esm --minify --outfile=game.js && esbuild src/styles/index.css --bundle --minify --outfile=style.css && node scripts/build-html.mjs",
     "dev": "esbuild src/main.js --bundle --format=esm --outfile=src/game.bundle.js && esbuild src/styles/index.css --bundle --outfile=src/style.css && concurrently \"esbuild src/main.js --bundle --format=esm --outfile=src/game.bundle.js --watch\" \"esbuild src/styles/index.css --bundle --outfile=src/style.css --watch\" \"npx live-server . --port=3000 --open=/src/index.html\"",
     "preview": "npm run build && npx serve . -p 3000",
+    "sprites": "npm install --prefix scripts/sprites --no-audit --no-fund && npm run --prefix scripts/sprites build",
+    "win-rates": "node scripts/ai/class-win-rates.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

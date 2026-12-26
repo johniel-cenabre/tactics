@@ -1,124 +1,86 @@
 import { LitElement, html } from 'lit';
 import { SignalWatcher, uiState } from '../../core/store.js';
+import { stageStars } from '../../data/stage-stars.js';
+import { getStageById } from '../../data/stages.js';
 import { actions } from '../actions.js';
-import { CLASS_IMAGES } from '../../data/class-look.js';
-import { STAGES } from '../../data/stages.js';
+import { classPortrait } from './class-portrait.js';
+import { starGoals, starRow } from './star-row.js';
+import { crest } from './status.js';
 
-const STAT_KEYS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
+const RECORD_COLUMNS = [['battles', 'Battles'], ['kills', 'Kills'], ['deaths', 'Deaths'], ['wins', 'Wins'], ['losses', 'Losses'], ['winRate', 'Win %'], ['lossRate', 'Loss %']];
 
-// End-of-match overlay: winner title, surviving unit cards, optional dev class
-// record table. Light DOM to reuse #game-over-overlay styles.
+// Results screen: outcome, story stars, the best unit and what everyone did.
 class GameOver extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
-  _levelClass(level) {
-    if (level >= 3) return 'level-3';
-    if (level >= 2) return 'level-2';
-    return '';
-  }
-
-  _renderCard(c) {
-    const levelClass = this._levelClass(c.level);
+  _best(u) {
+    const feats = [[u.damage, 'damage dealt'], [u.kills, u.kills === 1 ? 'defeat' : 'defeats'], [u.healing, 'HP healed']].filter(([n]) => n > 0);
     return html`
-      <div class="game-over-card ${levelClass} ${c.lowHp ? 'low-hp' : ''}">
-        <img class="game-over-card-image" src="${CLASS_IMAGES[c.class] || ''}" alt="" referrerpolicy="no-referrer" />
-        <div class="game-over-card-body">
-          <div class="game-over-card-name">${c.name}</div>
-          <div class="game-over-card-meta">Lv.${c.level} ${c.class} — HP ${c.hp}/${c.maxHp}</div>
-          <div class="game-over-card-stats">
-            <span class="stat-label">HP</span><span class="stat-val stat-val-hp">${c.hp}/${c.maxHp}</span>
-            <span class="stat-label">MP</span><span class="stat-val">${c.mp}/${c.maxMp}</span>
-            ${STAT_KEYS.map((k) => html`
-              <span class="stat-label">${k.toUpperCase()}</span>
-              <span class="stat-val">${c.stats[k]}</span>
-            `)}
-          </div>
+      <section class="panel best-unit player-${u.player}" aria-label="Best unit">
+        ${classPortrait(u.class, 'best-unit-portrait')}
+        <div>
+          <p>Best unit</p>
+          <h2 class="title">${u.name} <small>Level ${u.level}</small></h2>
+          <ul class="figures">${feats.map(([n, what]) => html`<li><strong>${n}</strong><span>${what}</span></li>`)}</ul>
         </div>
-      </div>
-    `;
+      </section>`;
   }
 
-  _renderClassRecord(rows) {
+  _team(go, { player, units }) {
     return html`
-      <div class="game-over-class-record">
+      <table class="panel results player-${player}">
+        <caption>${crest(player)}${player === 1 ? 'Blue army' : 'Red army'}${go.winner === player ? html` <strong>Winner</strong>` : ''}</caption>
+        <thead><tr><th scope="col">Unit</th><th scope="col">HP</th><th scope="col">Damage</th><th scope="col">Defeats</th><th scope="col">Healing</th></tr></thead>
+        <tbody>
+          ${units.map((u) => html`
+            <tr class="${u.hp > 0 ? '' : 'fallen'}">
+              <th scope="row">${classPortrait(u.class)}<span>${u.name}<small>Level ${u.level}</small></span></th>
+              <td>${u.hp > 0 ? `${u.hp}/${u.maxHp}` : 'Fallen'}</td><td>${u.damage}</td><td>${u.kills}</td><td>${u.healing}</td>
+            </tr>`)}
+        </tbody>
+      </table>`;
+  }
+
+  _classRecord(rows) {
+    return html`
+      <details class="panel class-record">
+        <summary>Class record</summary>
         <table>
-          <thead>
-            <tr>
-              <th>Class</th>
-              <th>Battles</th>
-              <th>Kills</th>
-              <th>Deaths</th>
-              <th>Wins</th>
-              <th>Losses</th>
-              <th>Win %</th>
-              <th>Loss %</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r) => html`
-              <tr>
-                <td class="class-name">${r.class}</td>
-                <td>${r.battles}</td>
-                <td>${r.kills}</td>
-                <td>${r.deaths}</td>
-                <td>${r.wins}</td>
-                <td>${r.losses}</td>
-                <td>${r.winRate}</td>
-                <td>${r.lossRate}</td>
-              </tr>
-            `)}
-          </tbody>
+          <thead><tr><th scope="col">Class</th>${RECORD_COLUMNS.map(([, label]) => html`<th scope="col">${label}</th>`)}</tr></thead>
+          <tbody>${rows.map((r) => html`<tr><th scope="row">${r.class}</th>${RECORD_COLUMNS.map(([key]) => html`<td>${r[key]}</td>`)}</tr>`)}</tbody>
         </table>
-      </div>
-    `;
+      </details>`;
   }
 
-  _storyButtons(go) {
-    const hasNext = go.outcome === 'win'
-      && go.nextStageIndex != null
-      && STAGES[go.nextStageIndex];
+  _buttons(go) {
+    const next = go.nextStageIndex != null;
     return html`
-      <div class="game-over-actions">
-        <button type="button" class="mode-play-btn" @click=${() => actions.retryStage()}>
-          <span class="mode-play-text">Retry</span>
-        </button>
-        ${hasNext ? html`
-          <button type="button" class="mode-play-btn" @click=${() => actions.nextStage()}>
-            <span class="mode-play-text">Next level</span>
-          </button>
-        ` : ''}
-        <button type="button" class="mode-play-btn mode-play-btn-secondary" @click=${() => actions.openStorySelect()}>
-          <span class="mode-play-text">Level select</span>
-        </button>
-        <button type="button" class="mode-play-btn mode-play-btn-secondary" @click=${() => actions.toModeSelect()}>
-          <span class="mode-play-text">Main menu</span>
-        </button>
-      </div>
-    `;
+      <nav class="game-over-actions" aria-label="What next">
+        ${next ? html`<button type="button" class="btn btn-gold" @click=${() => actions.nextStage()}>Next stage</button>` : ''}
+        ${uiState.value.gameMode !== 'online' ? html`<button type="button" class="btn ${next ? '' : 'btn-gold'}" @click=${() => actions.restart()}>${go.outcome ? 'Try again' : 'Play again'}</button>` : ''}
+        ${go.outcome ? html`<button type="button" class="btn" @click=${() => actions.openStorySelect()}>Story map</button>` : ''}
+        <button type="button" class="btn" @click=${() => actions.toModeSelect()}>Main menu</button>
+      </nav>`;
   }
 
   render() {
     const go = uiState.value.gameOver;
     if (!go) return html``;
-    const cards = go.cards || [];
-    const isStory = !!go.outcome;
-
+    const stage = go.stars && getStageById(go.stars.stageId);
+    const goals = stage && stageStars(stage);
     return html`
-      <div id="game-over-overlay" class="visible ${isStory ? `story-${go.outcome}` : ''}">
-        <div class="game-over-title">${go.title}</div>
-        <div class="game-over-cards">
-          ${cards.map((c) => this._renderCard(c))}
+      <main id="game-over" class="${go.outcome ? `story-${go.outcome}` : ''}">
+        <h1 class="title">${go.title}</h1>
+        <p class="game-over-rounds">Decided in round ${go.rounds}</p>
+        ${goals ? html`${starRow(goals, go.stars.kept, go.stars.fresh)}` : ''}
+        <div class="game-over-top">
+          ${go.best ? this._best(go.best) : ''}
+          ${goals ? html`<section class="panel star-panel" aria-label="Stage stars">${starGoals(goals, go.stars.kept, go.stars.fresh)}</section>` : ''}
         </div>
-        ${go.classRecord ? this._renderClassRecord(go.classRecord) : ''}
-        ${isStory
-          ? this._storyButtons(go)
-          : html`
-            <button type="button" class="mode-play-btn" @click=${() => actions.toModeSelect()}>
-              <span class="mode-play-text">Main menu</span>
-            </button>
-          `}
-      </div>
-    `;
+        ${this._buttons(go)}
+        <div class="game-over-teams">${go.teams.map((t) => this._team(go, t))}</div>
+        ${go.classRecord ? this._classRecord(go.classRecord) : ''}
+      </main>`;
   }
 }
 customElements.define('game-over-screen', GameOver);

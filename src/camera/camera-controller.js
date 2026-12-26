@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 
 const INITIAL_ZOOM = 17;
+const PHONE_ZOOM = 12; // closer, so units stay big enough to tap
+const PHONE_SIDE = 520;
 const CAMERA_FOLLOW_LERP = 0.003;
 const CAMERA_TWEEN_MS = 400;
 const CENTER_SKIP_DIST_SQ = 1.8 * 1.8;
@@ -21,7 +23,9 @@ export class CameraController {
     this.tween = tween;
     this.camera = view.camera;
     this.target = new THREE.Vector3();
-    this.offset = new THREE.Vector3(12, 38, 16).normalize().multiplyScalar(INITIAL_ZOOM);
+    const { clientWidth, clientHeight } = view.container;
+    const zoom = Math.min(clientWidth, clientHeight) < PHONE_SIDE ? PHONE_ZOOM : INITIAL_ZOOM;
+    this.offset = new THREE.Vector3(12, 38, 16).normalize().multiplyScalar(zoom);
     this.followEnabled = true;
     this._cameraTween = null;
     this._zoomDir = new THREE.Vector3();

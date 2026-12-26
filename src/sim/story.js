@@ -6,7 +6,7 @@ function coreAlive(state, player) {
   return state.units.some((u) => u.player === player && u.hp > 0 && !u.summonedBy);
 }
 
-function findByTag(state, tag) {
+export function findByTag(state, tag) {
   if (!tag) return null;
   return state.units.find((u) => u.tag === tag) || null;
 }
@@ -16,7 +16,7 @@ function isOnTile(unit, tiles) {
   return tiles.some((t) => (t.x | 0) === unit.x && (t.y | 0) === unit.y);
 }
 
-function resolveReachTiles(state, obj) {
+export function resolveReachTiles(state, obj) {
   if (obj?.tiles?.length) return obj.tiles;
   if (obj?.target === 'enemyBase' && state.world) {
     return getEnemyBaseTiles(state.world, 1).map((t) => ({ x: t.gx, y: t.gy }));
@@ -115,7 +115,7 @@ export function storyObjectiveProgress(state) {
     } else if (w.type === 'survive') {
       const turns = w.turns | 0;
       lines.push({
-        text: `Survive ${turns} turns (${Math.min(state.turnCount, turns)}/${turns})`,
+        text: `Hold out for ${Math.max(0, Math.ceil((turns - state.turnCount) / Math.max(1, state.getLivingUnits?.().length ?? 1)))} more rounds`,
         done: state.turnCount >= turns,
       });
     } else if (w.type === 'reach') {

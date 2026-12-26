@@ -8,6 +8,8 @@
 
 import { signal, computed, effect } from '@preact/signals-core';
 import { LitElement } from 'lit';
+import { getStars, getStoryDifficulty } from '../data/story-progress.js';
+import { loadPreferences } from '../ui/preferences.js';
 
 /** The single app-wide UI state signal. Holds a plain object; replace wholesale. */
 export const uiState = signal(createInitialUiState());
@@ -19,30 +21,45 @@ export function createInitialUiState() {
     phase: 'draft', // 'draft' | 'playing' | 'gameover'
     gameMode: 'pvp',
     unlockedStageIndex: 0,
+    storyDifficulty: getStoryDifficulty(),
+    stars: getStars(),
+    preferences: loadPreferences(),
     // Turn HUD
     currentPlayer: 1,
     turnCount: 0,
     maxTurns: 200,
     turnsLeft: null,
+    round: 1,
+    roundsLeft: null,
+    turnOrder: [], // [{ id, class, player, level, low }], the active unit first
     isHumanTurn: true,
+    canUndo: false,
+    rallies: [],     // rally plans and orders, see Rally.views()
+    rallying: false, // the active unit is following a rally
+    skipping: false, // fast-forwarding through CPU turns
+    danger: false,   // enemy range overlay
+    banner: null,    // { text, player, id }
+    log: [],         // recent events, spoken by screen readers
+    cursorText: '',  // the tile under the keyboard cursor, likewise
     // Selection / unit panel
     selectedUnit: null, // summary object or null
     previewUnit: null,
+    actionPreview: null, // what the pointed-at action would do
+    skillsOpen: false,
     availableSkills: [], // [{ skill, disabled, reason }]
     actionState: { attackMode: false, skillMode: false, choosingFacing: false, hasMoved: false, hasAttacked: false },
     // Draft
     draft: null, // { title, message, classes, detail, placement, ... }
     // Overlays
     battleStart: false,
-    gameOver: null, // { winner, title, cards, classRecord }
+    gameOver: null, // { winner, title, teams, best, stars, classRecord }
+    menuOpen: false,
     online: null, // online connect UI state
     rotate: false,
     // Map editor (null when not editing)
     editor: null,
     // Story mode HUD (null outside story)
     story: null,
-    // Mode-select settings (mirrors the controls)
-    settings: null,
   };
 }
 

@@ -98,7 +98,9 @@ export function applyDamage(ctx, opts) {
   const { attacker, victim } = opts;
   let amount = opts.amount;
   if (opts.isHeal) {
+    const before = victim.hp;
     victim.hp = Math.min(victim.maxHp, victim.hp + amount);
+    ctx.emit('unitHealed', { healer: attacker, target: victim, amount: victim.hp - before });
     ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: `+${amount}`, kind: 'heal' });
     ctx.emit('unitStatsChanged', { unit: victim });
     return true;
@@ -119,7 +121,9 @@ export function applyDamage(ctx, opts) {
     if (!isSelfDamage && !opts.ignoreFacing) {
       amount = Math.max(1, Math.round(amount * directionalMultiplier(attacker, victim)));
     }
+    const before = victim.hp;
     victim.hp = Math.max(0, victim.hp - amount);
+    ctx.emit('unitDamaged', { attacker, victim, amount: before - victim.hp });
     ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(amount), kind: 'damage' });
     ctx.emit('unitStatsChanged', { unit: victim, selfCost: !!opts.selfCost });
     applyVodooMirrorHpLoss(ctx, victim, amount);

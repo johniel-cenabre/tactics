@@ -1,192 +1,140 @@
-import { LitElement, html } from 'lit';
-import { classMap } from 'lit/directives/class-map.js';
+import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
-import { CLASS_IMAGES } from '../../data/class-look.js';
-import { CLASSES } from '../../data/classes.js';
+import { icon } from '../icons.js';
+import { fadeOut, play } from '../motion.js';
+import { classPortrait } from './class-portrait.js';
+import { rallyPlan, rallyPlanActions } from './rally.js';
+import { effectChips, meter } from './status.js';
 
-const STAT_ORDER = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
-const DETAILS_STORAGE_KEY = 'tactics-turn-details';
+const STATS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
+const COMPACT = window.matchMedia('(max-height: 520px), (max-width: 900px)');
 
-// Bottom action bar: active unit info + Attack / Skill / End. Unit stats/skills
-// slide up in a separate card above the dock. Light DOM to reuse #turn-menu styles.
+// Bottom of the battle screen: the active unit on the left, its actions in the
+// middle and the enemy range switch on the right. Light DOM.
 class TurnMenu extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
   constructor() {
     super();
-    this._skillsOpen = false;
-    this._showDetails = sessionStorage.getItem(DETAILS_STORAGE_KEY) !== '0';
-    this._onDocClick = null;
+    this._showStats = !COMPACT.matches;
   }
 
-  connectedCallback() {
-    super.connectedCallback();
-    this._onDocClick = (e) => {
-      if (!this._skillsOpen) return;
-      const wrap = this.querySelector('.skill-wrap');
-      if (wrap && !wrap.contains(e.target)) {
-        this._skillsOpen = false;
-        this.requestUpdate();
-      }
-    };
-    document.addEventListener('click', this._onDocClick);
+  willUpdate() {
+    const s = uiState.value;
+    if (!s.skillsOpen || !s.isHumanTurn) fadeOut(this.querySelector('.skill-list'), { opacity: 0, translate: '0 8px' });
   }
 
-  disconnectedCallback() {
-    if (this._onDocClick) document.removeEventListener('click', this._onDocClick);
-    super.disconnectedCallback();
-  }
-
-  _toggleSkills(e) {
-    e?.stopPropagation();
-    this._skillsOpen = !this._skillsOpen;
-    this.requestUpdate();
-  }
-
-  _toggleDetails(e) {
-    e?.stopPropagation();
-    this._showDetails = !this._showDetails;
-    sessionStorage.setItem(DETAILS_STORAGE_KEY, this._showDetails ? '1' : '0');
-    this.requestUpdate();
-  }
-
-  _pickSkill(index) {
-    this._skillsOpen = false;
-    actions.skill(index);
-    this.requestUpdate();
-  }
-
-  _statRows(u) {
-    return html`
-      <span>HP</span><span class="stat-val stat-val-hp">${u.hp}/${u.maxHp}</span>
-      <span>MP</span><span class="stat-val">${u.mp}/${u.maxMp}</span>
-      ${STAT_ORDER.map((k) => html`
-        <span>${k.toUpperCase()}</span>
-        <span class="stat-val">${unsafeHTML(u.statsHtml[k])}</span>
-      `)}
-    `;
-  }
-
-  _effectRows(effects, kind) {
-    if (!effects || effects.length === 0) {
-      return html`<li class="unit-effect-item unit-effect-empty">None</li>`;
+  /** The next unit steps in from the side. */
+  updated() {
+    const s = uiState.value, id = s.phase === 'playing' ? s.selectedUnit?.id : null;
+    if (id != null && this._unitId != null && id !== this._unitId && !s.skipping) {
+      play(this.querySelector('.unit-card-portrait'), [{ opacity: 0, translate: '-14px 0' }, {}], { duration: 240 });
+      play(this.querySelector('.unit-card-body'), [{ opacity: 0, translate: '-8px 0' }, {}], { duration: 240, delay: 40, fill: 'backwards' });
     }
-    return effects.map((e) => html`
-      <li class="unit-effect-item unit-effect-${kind}">
-        <span class="unit-effect-name">${e.name}</span>
-        ${e.detail ? html`<span class="unit-effect-meta">${e.detail}</span>` : ''}
-      </li>
-    `);
+    this._unitId = id;
   }
 
-  _renderEffectsSection(label, effects, kind) {
-    return html`
-      <div class="unit-effects-group unit-effects-${kind}">
-        <span class="unit-details-row-label">${label}</span>
-        <ul class="unit-effects-list">${this._effectRows(effects, kind)}</ul>
-      </div>
-    `;
+  _toggleStats() {
+    this._showStats = !this._showStats;
+    this.requestUpdate();
   }
 
-  _renderDetailsBody(u) {
+  _unitCard(u) {
     return html`
-      <div class="unit-details-body">
-        <div class="unit-details-col unit-details-col-stats">
-          <span class="unit-details-row-label">Stats</span>
-          <div class="unit-details-stats">${this._statRows(u)}</div>
+      <section class="panel unit-card player-${u.player} level-${u.level}" aria-label="Active unit">
+        ${classPortrait(u.class, 'unit-card-portrait')}
+        <div class="unit-card-body">
+          <h2 class="title">${u.name} <small>Level ${u.level}</small></h2>
+          <div class="meters">
+            ${meter('HP', u.lowHp ? 'low' : 'hp', u.hp, u.maxHp)}
+            ${meter('MP', 'mp', u.mp, u.maxMp)}
+          </div>
+          ${effectChips(u)}
+          <button type="button" class="link-btn" aria-expanded=${this._showStats} @click=${() => this._toggleStats()}>
+            ${this._showStats ? 'Hide stats' : 'Show stats'}
+          </button>
+          ${this._showStats ? html`
+            <dl class="stats">
+              ${STATS.map((k) => html`<div><dt>${k.toUpperCase()}</dt><dd>${unsafeHTML(u.statsHtml[k])}</dd></div>`)}
+              <div><dt>Range</dt><dd>${u.range ?? 1}</dd></div>
+            </dl>` : ''}
         </div>
-        <div class="unit-details-col unit-details-col-effects">
-          ${this._renderEffectsSection('Buffs', u.buffs ?? [], 'buff')}
-          ${this._renderEffectsSection('Debuffs', u.debuffs ?? [], 'debuff')}
-        </div>
-      </div>
-    `;
+      </section>`;
+  }
+
+  _skillNote(sk) {
+    if (sk.locked) return `Unlocks at level ${sk.level}`;
+    const cost = sk.hpCost ? `${sk.hpCost} HP` : `${sk.cost} MP`;
+    return sk.disabled ? `Needs ${cost}` : cost;
+  }
+
+  _skillList(skills) {
+    return html`
+      <div class="panel skill-list" id="skill-list" role="group" aria-label="Skills">
+        ${skills.map((sk) => html`
+          <button type="button" class="skill" ?disabled=${sk.disabled} @click=${() => actions.skill(sk.index)}>
+            <span class="skill-name">${sk.name}</span>
+            <span class="skill-cost">${sk.locked ? icon('lock') : ''}${this._skillNote(sk)}</span>
+            <span class="skill-text">${sk.description}</span>
+          </button>`)}
+      </div>`;
+  }
+
+  _action(name, label, key, onClick, { on = false, disabled = false, expanded } = {}) {
+    return html`
+      <button type="button" class="btn action ${on ? 'on' : ''}" ?disabled=${disabled} aria-pressed=${on}
+        aria-expanded=${expanded ?? nothing} aria-keyshortcuts=${key} @click=${onClick}>
+        ${icon(name)}<span>${label}</span><kbd>${key}</kbd>
+      </button>`;
+  }
+
+  _actions(s) {
+    const { attackMode, skillMode, choosingFacing, hasAttacked } = s.actionState;
+    if (choosingFacing) {
+      return html`
+        <p class="action-hint">Choose where to face, then confirm.</p>
+        <button type="button" class="btn btn-gold action" @click=${() => actions.confirmFacing()}>Face this way</button>`;
+    }
+    return html`
+      ${this._action('attack', 'Attack', '1', () => (attackMode ? actions.cancel() : actions.attack()), { on: attackMode, disabled: hasAttacked })}
+      ${this._action('skill', 'Skill', '2', () => (skillMode ? actions.cancel() : actions.openSkills()),
+        { on: skillMode || s.skillsOpen, disabled: hasAttacked || !s.availableSkills.length, expanded: s.skillsOpen })}
+      ${this._action('rally', 'Rally', '3', () => actions.planRally())}
+      ${s.canUndo ? this._action('undo', 'Undo move', 'Z', () => actions.undoMove()) : ''}
+      ${this._action('end', 'End turn', 'E', () => actions.endTurn())}`;
+  }
+
+  _waiting(s) {
+    const online = s.gameMode === 'online';
+    return html`
+      <p class="action-hint">${s.rallying ? `${s.selectedUnit?.name} is on the way to the rally…` : online ? 'Waiting for your opponent…' : s.selectedUnit ? `${s.selectedUnit.name} is acting…` : 'Enemy turn'}</p>
+      ${online ? '' : html`
+        <button type="button" class="btn action" ?disabled=${s.skipping} @click=${() => actions.skipTurn()}>
+          ${icon('skip')}<span>${s.gameMode === 'cvcpu' ? 'Skip turn' : 'Skip to my turn'}</span>
+        </button>`}`;
   }
 
   render() {
     const s = uiState.value;
     if (s.screen !== 'game' || s.phase !== 'playing') return html``;
-    const u = s.selectedUnit;
-    const disabled = !s.isHumanTurn;
-    const choosingFacing = s.actionState?.choosingFacing;
-    const skills = s.availableSkills || [];
-    const noSkills = skills.length === 0;
-    const detailsOpen = this._showDetails && !!u;
-
+    const u = s.selectedUnit, plan = s.rallies.find((r) => r.planning);
     return html`
-      <div id="turn-menu-stack" class=${classMap({
-        [`player-${s.currentPlayer}`]: true,
-        'details-open': detailsOpen,
-        'details-closed': !detailsOpen,
-        'low-hp': !!u?.lowHp,
-        'level-2': !!u && u.level >= 2 && u.level < 3,
-        'level-3': !!u && u.level >= 3,
-      })}>
-        ${u ? html`
-          <div id="unit-details-card" class="unit-details-card unit-details-card--mobile" aria-hidden=${!detailsOpen}>
-            <div class="unit-details-card-inner">
-              ${this._renderDetailsBody(u)}
-            </div>
-          </div>
-        ` : ''}
-
-        <div id="turn-menu" style="display:flex">
-          <div class="unit-info ${u ? '' : 'no-unit'}" id="unit-info">
-            <div class="unit-info-primary">
-              <img class="unit-class-image" src="${u ? (CLASS_IMAGES[u.class] || '') : ''}" alt="" referrerpolicy="no-referrer" />
-              <div class="unit-info-meta">
-                <div class="unit-info-text">
-                  <div class="unit-name-row">
-                    <span class="unit-name">${u ? u.name : '— Select a unit —'}</span>
-                    <span class="unit-level-class">${u ? `Lv.${u.level} ${CLASSES[u.class]?.name || u.class}` : ''}</span>
-                  </div>
-                  ${u ? html`
-                    <div class="unit-info-compact">HP ${u.hp}/${u.maxHp} · MP ${u.mp}/${u.maxMp}</div>
-                  ` : ''}
-                </div>
-                ${u ? html`
-                  <div class="unit-info-stats unit-details-stats">${this._statRows(u)}</div>
-                ` : ''}
-              </div>
-            </div>
-            ${u ? html`
-              <div class="unit-info-effects">
-                ${this._renderEffectsSection('Buffs', u.buffs ?? [], 'buff')}
-                ${this._renderEffectsSection('Debuffs', u.debuffs ?? [], 'debuff')}
-              </div>
-            ` : ''}
-          </div>
-          <div class="menu-actions">
-            <span class="menu-label">${choosingFacing ? 'Choose facing' : `Player ${s.currentPlayer}`}</span>
-            <button type="button"
-              class="details-toggle"
-              ?disabled=${!u}
-              aria-expanded=${detailsOpen}
-              aria-label=${detailsOpen ? 'Hide unit details' : 'Show unit details'}
-              @click=${(e) => this._toggleDetails(e)}>
-              Details
-            </button>
-            <button type="button" ?disabled=${disabled || choosingFacing || s.actionState.hasAttacked} @click=${() => actions.attack()}>Attack</button>
-            <div class="skill-wrap">
-              <button type="button" ?disabled=${disabled || choosingFacing || s.actionState.hasAttacked || noSkills} @click=${(e) => this._toggleSkills(e)}>Skill</button>
-              <div class="skill-list-overlay" style="display:${this._skillsOpen ? 'block' : 'none'}">
-                ${skills.length === 0 ? html`<div class="skill-option" style="cursor:default;color:#8b949e;">No skills available</div>` : ''}
-                ${skills.map((sk) => html`
-                  <button type="button" class="skill-option" ?disabled=${sk.disabled} @click=${() => this._pickSkill(sk.index)}>
-                    <span class="skill-name">${sk.name}</span>
-                    <span class="skill-meta">${sk.cost} MP · Lv.${sk.level}</span>
-                    ${sk.description ? html`<br /><span class="skill-meta">${sk.description}</span>` : ''}
-                  </button>
-                `)}
-              </div>
-            </div>
-            <button type="button" class="end" ?disabled=${disabled || choosingFacing} @click=${() => actions.endTurn()}>End</button>
-          </div>
+      <div id="turn-menu">
+        ${u ? this._unitCard(u) : ''}
+        <div class="action-area">
+          ${s.skillsOpen && s.isHumanTurn ? this._skillList(s.availableSkills) : ''}
+          ${plan ? rallyPlan(plan) : ''}
+          <section class="panel action-bar" aria-label="Actions">
+            ${plan ? rallyPlanActions(plan) : s.isHumanTurn ? this._actions(s) : this._waiting(s)}
+          </section>
         </div>
-      </div>
-    `;
+        <button type="button" class="panel danger-btn ${s.danger ? 'on' : ''}" aria-pressed=${s.danger} aria-keyshortcuts="R"
+          @click=${() => actions.toggleDanger()}>
+          ${icon('danger')}<span>Enemy range</span><kbd>R</kbd>
+        </button>
+      </div>`;
   }
 }
 customElements.define('turn-menu', TurnMenu);

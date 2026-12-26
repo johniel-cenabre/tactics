@@ -1,4 +1,5 @@
-// Visual data for classes: procedural-figure color palettes and portrait URLs.
+// Visual data for classes: signature colors and portrait URLs. The board sprites are
+// built from these references by scripts/sprites/heroes.mjs.
 
 export const CLASS_LOOK = {
   knight:     { primary: 0x696969, secondary: 0x8B4513, hair: 0xb27a01, cape: 0x333333, belt: 0x8B4513 },
@@ -9,7 +10,7 @@ export const CLASS_LOOK = {
   hunter:     { primary: 0x808000, secondary: 0x92400e, hair: 0x78866B, cape: 0xF5F5F5 },
   assassin:   { primary: 0x0F0E47, secondary: 0xF5F5F5, hair: 0x280137, belt: 0x888B8D },
   berserker:  { primary: 0x0A0A0A, secondary: 0x0F0E47, hair: 0x0A0A0A, cape: 0x111111 },
-  witch:      { primary: 0xF5F5F5, secondary: 0x800020, hair: 0xFFFFE4, cape: 0x228B22 },
+  witch:      { primary: 0x2E2C39, secondary: 0x8C1A2C, hair: 0xE9EBF4, cape: 0x26242F },
   ninja:      { primary: 0x04141c, secondary: 0x021945, hair: 0x0C1222 },
   samurai:    { primary: 0xD3D3D3, secondary: 0x36454F, hair: 0x1f2022 },
   werewolf:   { primary: 0x43464b, secondary: 0x24496b, hair: 0xC0C0C0, belt: 0x071f35 },
@@ -23,7 +24,7 @@ export const CLASS_LOOK = {
   necromancer:{ primary: 0x062e24, secondary: 0x062e24, hair: 0x71706E, cape: 0x062e24, belt: 0xAD8621 },
   barbarian:  { primary: 0xaf6e51, secondary: 0x5C4033, hair: 0x5C4033, belt: 0xa95b0e, skin: 0xaf6e51 },
   cannibal:   { primary: 0xaf6e51, secondary: 0x808080, hair: 0x5C4033, cape: 0xFFA500, belt: 0xFFA500, skin: 0xaf6e51 },
-  shaman:     { primary: 0x313345, secondary: 0x425d8c, hair: 0x008080, cape: 0x4E9FE5, horns: 0xFFFAFA },
+  shaman:     { primary: 0xEEF1F8, secondary: 0x3C6552, hair: 0x2B2A36, belt: 0xD9D2C4 },
   oracle:     { primary: 0xFFFAFA, secondary: 0xFFFAFA, hair: 0x5C4033, cape: 0xFFFFFF, belt: 0xEFBF04, horns: 0xEFBF04 },
   amazon:     { primary: 0xaf6e51, secondary: 0xaf6e51, hair: 0x000000, cape: 0x05100e, belt: 0x000000, horns: 0x000000, skin: 0xaf6e51, apron: 0x05100e },
 };
@@ -37,7 +38,7 @@ export const CLASS_IMAGES = {
   hunter:     'https://coolvibe.com/wp-content/uploads/2011/02/hunter.jpg',
   assassin:   'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQk2-NBPpPOU7duYgN_k_9oFKZ5hJjU28qyoA&s',
   berserker:  'https://entertainment.inquirer.net/files/2016/07/top_bg.jpg',
-  witch:      'https://w0.peakpx.com/wallpaper/382/134/HD-wallpaper-evil-witch-witch-female-dress-white-hair-evil-black-woman-girl-darkness-anime-dark-beauty-lady-long-hair.jpg',
+  witch:      'https://i.pinimg.com/736x/f5/8e/82/f58e8287100f851f6ea288c7704a6cfc.jpg',
   ninja:      'https://i.pinimg.com/474x/02/88/60/0288609778e53701b7e64051d7164922.jpg',
   samurai:    'https://files.idyllic.app/files/static/3120390?width=256&optimizer=image',
   werewolf:   'https://i.pinimg.com/736x/1f/95/27/1f9527c6255465547d664f19dd11967c.jpg',
@@ -51,7 +52,41 @@ export const CLASS_IMAGES = {
   necromancer:'https://images-wixmp-ed30a86b8c4ca887773594c2.wixmp.com/f/c77f367a-4886-467a-b509-a194cf9a6aca/dbq4hoj-c2811e28-2314-49ac-9c57-b2f7ab1ee170.jpg/v1/fill/w_1024,h_1434,q_75,strp/necromancer_by_johnathanchong_dbq4hoj-fullview.jpg?token=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1cm46YXBwOjdlMGQxODg5ODIyNjQzNzNhNWYwZDQxNWVhMGQyNmUwIiwiaXNzIjoidXJuOmFwcDo3ZTBkMTg4OTgyMjY0MzczYTVmMGQ0MTVlYTBkMjZlMCIsIm9iaiI6W1t7ImhlaWdodCI6Ijw9MTQzNCIsInBhdGgiOiIvZi9jNzdmMzY3YS00ODg2LTQ2N2EtYjUwOS1hMTk0Y2Y5YTZhY2EvZGJxNGhvai1jMjgxMWUyOC0yMzE0LTQ5YWMtOWM1Ny1iMmY3YWIxZWUxNzAuanBnIiwid2lkdGgiOiI8PTEwMjQifV1dLCJhdWQiOlsidXJuOnNlcnZpY2U6aW1hZ2Uub3BlcmF0aW9ucyJdfQ.vBO5eVep2-eoiZnpDxMvlWBsJ0_zfdGT_IAaPdqEv2k',
   barbarian:  'https://image.lexica.art/full_jpg/dd171d51-f518-4ae9-949b-23f5d7a157be',
   cannibal:   'https://i.pinimg.com/736x/de/57/d1/de57d1e7aa4dd2d8f052d48b06831cbd.jpg',
-  shaman:     'https://w0.peakpx.com/wallpaper/350/203/HD-wallpaper-guy-shaman-skull-horns-anime-art-green-thumbnail.jpg',
+  shaman:     'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSu5cA7pf80ttFS_7xoEh8PME-wMgL_TiyJm5_OwoAomCx4PziM53gx_1U&s=10',
   oracle:     'https://images.stockcake.com/public/a/3/d/a3d08448-237f-4c23-8660-43b615c9e3c9_large/desert-oracle-enchantress-stockcake.jpg',
   amazon:     'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTTnWAK4nkfgm8v-Ab35e3lkKOPOGTJzprr1w&s',
+};
+
+/**
+ * Where the head is in each portrait, so every screen can frame all heroes alike.
+ * [image width / height, head center x, head center y, head height] — the last three
+ * as fractions of the image. Update an entry when its CLASS_IMAGES link changes;
+ * without one, the picture is simply cropped from the top.
+ */
+export const PORTRAIT_HEADS = {
+  knight:     [1.000, 0.51, 0.13, 0.23],
+  mage:       [1.000, 0.53, 0.24, 0.19],
+  monk:       [0.707, 0.62, 0.45, 0.13],
+  ghoul:      [0.766, 0.31, 0.18, 0.22],
+  lancer:     [1.157, 0.50, 0.19, 0.14],
+  hunter:     [0.750, 0.52, 0.24, 0.26],
+  assassin:   [0.708, 0.73, 0.18, 0.34],
+  berserker:  [0.686, 0.55, 0.22, 0.19],
+  witch:      [0.562, 0.49, 0.22, 0.18],
+  ninja:      [0.723, 0.57, 0.18, 0.25],
+  samurai:    [1.000, 0.52, 0.31, 0.57],
+  werewolf:   [1.143, 0.69, 0.24, 0.33],
+  paladin:    [0.705, 0.61, 0.19, 0.23],
+  exorcist:   [0.707, 0.47, 0.15, 0.17],
+  bandit:     [0.715, 0.53, 0.27, 0.30],
+  ranger:     [0.654, 0.51, 0.15, 0.18],
+  blacksmith: [0.600, 0.54, 0.16, 0.28],
+  alchemist:  [1.000, 0.48, 0.13, 0.25],
+  vampire:    [1.000, 0.55, 0.29, 0.36],
+  necromancer:[0.714, 0.52, 0.16, 0.22],
+  barbarian:  [0.667, 0.53, 0.17, 0.26],
+  cannibal:   [0.753, 0.48, 0.17, 0.30],
+  shaman:     [1.000, 0.42, 0.22, 0.25],
+  oracle:     [0.571, 0.53, 0.17, 0.24],
+  amazon:     [0.567, 0.49, 0.23, 0.30],
 };

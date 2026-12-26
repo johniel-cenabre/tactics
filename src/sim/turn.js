@@ -125,8 +125,10 @@ export function endTurn(ctx) {
   state.currentPlayer = starting && starting.hp > 0 ? starting.player : 1;
   state.hasMoved = false;
   state.hasAttacked = false;
+  state.lastMove = null;
 
   if (startingNewRound) {
+    state.round++;
     state.initiativeOrder = buildInitiativeOrder(state);
     state.currentTurnIndex = 0;
   }

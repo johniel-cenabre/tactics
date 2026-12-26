@@ -1,28 +1,49 @@
 import { LitElement, html } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
-import { CLASS_IMAGES } from '../../data/class-look.js';
+import { fadeOut } from '../motion.js';
+import { classPortrait } from './class-portrait.js';
+import { crest, effectChips, meter } from './status.js';
 
-// Floating card describing a tapped (non-active) unit. Light DOM.
+const STATS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
+
+// Everything worth knowing about the unit being pointed at. Light DOM.
 class UnitPreview extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
+  willUpdate() {
+    if (!uiState.value.previewUnit) fadeOut(this.querySelector('.unit-preview'), { opacity: 0, translate: '14px 0' });
+  }
+
   render() {
-    const u = uiState.value.previewUnit;
-    if (!u) return html``;
-    const statOrder = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
-    return html`
-      <div id="unit-preview-card" class="player-${u.player}" style="display:flex">
-        <img class="unit-preview-image" src="${CLASS_IMAGES[u.class] || ''}" alt="" referrerpolicy="no-referrer" />
-        <div class="unit-preview-body">
-          <div class="unit-preview-name">${u.name} <small>Lv.${u.level}</small></div>
-          <div class="unit-preview-meta">HP ${u.hp}/${u.maxHp} · MP ${u.mp}/${u.maxMp}</div>
-          <div class="unit-preview-stats">
-            ${statOrder.map((k) => html`<span>${k.toUpperCase()} ${unsafeHTML(u.statsHtml[k])}</span>`)}
+    const s = uiState.value, u = s.previewUnit;
+    if (!u || s.screen !== 'game' || s.phase !== 'playing') return html``;
+    return html`${keyed(u.id, html`
+      <section class="panel unit-preview player-${u.player}" aria-label="${u.name} details">
+        <header>
+          ${classPortrait(u.class, 'unit-preview-portrait')}
+          <div>
+            <h2 class="title">${crest(u.player)}${u.name} <small>Level ${u.level}</small></h2>
+            <div class="meters">
+              ${meter('HP', u.lowHp ? 'low' : 'hp', u.hp, u.maxHp)}
+              ${meter('MP', 'mp', u.mp, u.maxMp)}
+            </div>
           </div>
-        </div>
-      </div>
-    `;
+        </header>
+        ${effectChips(u)}
+        <dl class="stats">
+          ${STATS.map((k) => html`<div><dt>${k.toUpperCase()}</dt><dd>${unsafeHTML(u.statsHtml[k])}</dd></div>`)}
+          <div><dt>Range</dt><dd>${u.range ?? 1}</dd></div>
+        </dl>
+        <ul class="unit-preview-skills">
+          ${u.skills.map((sk) => html`
+            <li class="${sk.locked ? 'locked' : ''}">
+              <strong>${sk.name}</strong> ${sk.locked ? `(level ${sk.level})` : ''}
+              <span>${sk.description}</span>
+            </li>`)}
+        </ul>
+      </section>`)}`;
   }
 }
 customElements.define('unit-preview', UnitPreview);

@@ -184,7 +184,7 @@ export class EditorController {
       this.units.addUnit(unit);
     }
     this.units.updateBorders();
-    this.view.invalidateShadows();
+    this.view.requestRender();
     this._syncUi({ error: '' });
   }
 
@@ -258,7 +258,7 @@ export class EditorController {
     this.units.clear();
     for (const u of this.state.units) this.units.addUnit(u);
     this.units.updateBorders();
-    this.view.invalidateShadows();
+    this.view.requestRender();
     this._dirty = false;
     this._syncUi();
   }
@@ -299,7 +299,7 @@ export class EditorController {
       this.state.addUnit(unit);
       this.units.addUnit(unit);
       this.units.updateBorders();
-      this.view.invalidateShadows();
+      this.view.requestRender();
       this._syncUi();
       return;
     }

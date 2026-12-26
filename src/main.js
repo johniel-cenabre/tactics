@@ -16,22 +16,32 @@ import { startDraft } from './sim/draft.js';
 import { createRenderer } from './render/index.js';
 import { CameraController } from './camera/camera-controller.js';
 import { InputController } from './input/input-controller.js';
+import { Rally } from './input/rally.js';
 
 import { bindStore } from './ui/store-bindings.js';
 import { actions } from './ui/actions.js';
-import { patchUi, uiState } from './core/store.js';
+import { effect, patchUi, uiState } from './core/store.js';
 import './ui/components/app-root.js';
 
 import { Transport } from './net/transport.js';
 import { NetPlay } from './net/netplay.js';
 
+import { SoundBoard } from './audio/sound-board.js';
+import { bindSounds } from './audio/bind-sounds.js';
+import { KeyboardController } from './input/keyboard-controller.js';
+import { threatenedTiles } from './sim/threat.js';
+import { savePreferences } from './ui/preferences.js';
+import { describeTile } from './ui/describe-tile.js';
 import { DraftAI } from './ai/draft-ai.js';
-import { PlayingAI } from './ai/playing-ai.js';
+import { DEFAULT_AI_DIFFICULTY } from './data/ai-config.js';
+import { PlayingAI } from './ai/cpu-player.js';
 import { resetClassRecord } from './sim/records.js';
 import { EditorController } from './editor/editor-controller.js';
 import { STAGES, getStageById, getStageIndex, resolveClassPool } from './data/stages.js';
-import { getUnlockedStageIndex } from './data/story-progress.js';
+import { getUnlockedStageIndex, saveStoryDifficulty } from './data/story-progress.js';
 
+const SKIP_SPEED = 14; // playback speed while fast-forwarding CPU turns
+const BATTLE_START_MS = 1600;
 const BLOCKED_TILES = new Set([TileType.TREE, TileType.WATER, TileType.ROCK]);
 
 function main() {
@@ -60,7 +70,13 @@ function main() {
   let outboundDispatch = (intent) => controller.dispatch(intent);
   const send = (intent) => outboundDispatch(intent);
 
-  const input = new InputController({ view: renderer.view, state, controller, camera, highlights: renderer.highlights, bus, dispatch: send, units: renderer.units });
+  const preferences = () => uiState.value.preferences;
+  // Before the input and the UI, so both see whether a new turn follows a rally.
+  const rally = new Rally({ state, bus, dispatch: send, speed: () => gameSpeed() });
+  const input = new InputController({
+    view: renderer.view, state, controller, camera, highlights: renderer.highlights, bus, dispatch: send, rally,
+    units: renderer.units, choosesFacing: () => preferences().chooseFacing,
+  });
 
   const editor = new EditorController({
     view: renderer.view,
@@ -70,7 +86,25 @@ function main() {
     bus,
   });
 
-  bindStore(state, bus);
+  bindStore(state, bus, rally);
+  const sounds = new SoundBoard(preferences().volume);
+  bindSounds(bus, state, sounds);
+
+  // --- Game speed: 1x or 2x, fast-forward through CPU turns, frozen by the menu ---
+  const gameSpeed = () => {
+    const { menuOpen, gameMode, skipping } = uiState.value;
+    if (menuOpen && gameMode !== 'online') return 0;
+    return skipping ? SKIP_SPEED : preferences().speed;
+  };
+  effect(() => {
+    renderer.tween.timeScale = gameSpeed();
+    sounds.muted = uiState.value.skipping;
+    sounds.setVolume(preferences().volume);
+  });
+  bus.on('turnChanged', () => {
+    const yours = state.isHumanTurn() && !rally.controls();
+    if (uiState.value.skipping && (yours || state.gameMode === 'cvcpu')) patchUi({ skipping: false });
+  });
 
   const clearDraftHighlights = () => renderer.highlights.clear();
   bus.on('draftStarted', clearDraftHighlights);
@@ -78,7 +112,12 @@ function main() {
     if (!state.draft.pendingClassKey) clearDraftHighlights();
   });
   bus.on('draftPickChosen', ({ placementTiles }) => {
-    if (placementTiles?.length) renderer.highlights.show(placementTiles, 'placement');
+    if (!placementTiles?.length) return;
+    renderer.highlights.show(placementTiles, 'placement');
+    if (!uiState.value.draft?.isHumanTurn) return;
+    // Bring the base into view: its tiles can start well outside the screen.
+    const middle = placementTiles[placementTiles.length >> 1];
+    camera.centerOn(middle.gx, middle.gy);
   });
   bus.on('unitPlaced', clearDraftHighlights);
   bus.on('draftComplete', clearDraftHighlights);
@@ -86,21 +125,37 @@ function main() {
   // CPU ownership is mode-aware (pvcpu: P2, cvcpu: both). Online players are never AI.
   const isCPU = (player) => state.isCPUPlayer(player);
   new DraftAI({ state, controller, bus, isCPU });
-  new PlayingAI({ state, controller, bus, isCPU });
+  new PlayingAI({ state, controller, bus, isCPU, speed: gameSpeed });
 
   // Recenter the camera on the active unit each turn.
   const recenter = ({ unit } = {}) => { if (unit) camera.centerOn(unit.x, unit.y); };
   bus.on('turnChanged', recenter);
   bus.on('playingStarted', recenter);
 
-  // Draft finished -> battle-start splash -> begin playing.
+  // Draft finished -> battle-start splash -> begin playing (unless the player left).
+  let battleStartTimer = null;
   bus.on('draftComplete', () => {
     patchUi({ battleStart: true, draft: null });
-    setTimeout(() => {
+    battleStartTimer = setTimeout(() => {
       controller.startPlaying();
       patchUi({ battleStart: false });
-    }, 2500);
+    }, BATTLE_START_MS);
   });
+
+  // --- Enemy range overlay ---
+  const refreshDanger = () => {
+    const show = uiState.value.danger && state.phase === 'playing';
+    const side = state.isHumanTurn() ? state.currentPlayer : state.localPlayerNumber;
+    renderer.highlights.showDanger(show ? threatenedTiles(state, state.getLivingUnits().filter((u) => u.player !== side)) : []);
+  };
+  for (const type of ['turnChanged', 'actionResolved', 'unitDied', 'worldRebuilt', 'gameOver']) bus.on(type, refreshDanger);
+
+  // --- Rally points: the current player's, or the other one's in a shared-screen match ---
+  const refreshRally = () => {
+    const views = state.phase === 'playing' ? rally.views() : [];
+    renderer.highlights.showRally(views.find((v) => v.player === state.currentPlayer) ?? views[0]);
+  };
+  for (const type of ['rallyChanged', 'turnChanged', 'actionResolved', 'unitDied']) bus.on(type, refreshRally);
 
   // Watch mode (cvcpu) can run a series of games for balance stats.
   let seriesCfg = null;
@@ -115,13 +170,25 @@ function main() {
     }
   }
 
+  /** Stop whatever is still running from the match on screen. */
+  function leaveMatch() {
+    clearTimeout(battleStartTimer);
+    rally.reset();
+    patchUi({ menuOpen: false, battleStart: false, skipping: false, actionPreview: null, previewUnit: null, danger: false });
+  }
+
+  let lastMatch = null;
+
   function startMatch(cfg, { continueSeries = false } = {}) {
     clearSeriesTimer();
+    leaveMatch();
+    lastMatch = cfg;
     editor.setEnabled(false);
     input.enabled = true;
     state.gameMode = cfg.mode;
     state.story = null;
-    state.aiDraftPreference = cfg.aiDraftPreference || 'balanced';
+    state.aiDifficulty = cfg.aiDifficulty || DEFAULT_AI_DIFFICULTY;
+    state.aiDraftPreference = cfg.aiDraftPreference || 'auto';
     const seed = cfg.seed != null ? cfg.seed : (Date.now() >>> 0);
 
     if (cfg.mode === 'cvcpu') {
@@ -190,6 +257,7 @@ function main() {
     const stage = getStageById(stageId);
     if (!stage) return;
     clearSeriesTimer();
+    leaveMatch();
     seriesCfg = null;
     editor.setEnabled(false);
     input.enabled = true;
@@ -203,7 +271,8 @@ function main() {
       stageIndex,
       objectives: stage.objectives || { win: [{ type: 'eliminate' }], lose: [] },
     };
-    state.aiDraftPreference = 'balanced';
+    state.aiDifficulty = uiState.value.storyDifficulty;
+    state.aiDraftPreference = 'auto';
     state.playerNames = { 1: 'You', 2: 'Enemy' };
     state.localPlayerNumber = 1;
 
@@ -264,6 +333,7 @@ function main() {
 
   function toModeSelect() {
     clearSeriesTimer();
+    leaveMatch();
     seriesCfg = null;
     seriesTotal = 1;
     seriesPlayed = 0;
@@ -389,6 +459,8 @@ function main() {
   actions.toModeSelect = () => { teardownNet(); toModeSelect(); };
   actions.openStorySelect = () => {
     teardownNet();
+    leaveMatch();
+    state.phase = 'draft';
     clearSeriesTimer();
     seriesCfg = null;
     editor.setEnabled(false);
@@ -410,6 +482,7 @@ function main() {
     });
   };
   actions.startStage = (stageId) => startStage(stageId);
+  actions.setStoryDifficulty = (level) => patchUi({ storyDifficulty: saveStoryDifficulty(level) });
   actions.retryStage = () => {
     const id = state.story?.stageId || uiState.value.gameOver?.stageId;
     if (id) startStage(id);
@@ -429,12 +502,38 @@ function main() {
   };
   actions.attack = () => input.enterAttackMode();
   actions.skill = (index) => input.enterSkillMode(index);
-  actions.endTurn = () => {
-    if (state.gameMode === 'online' && !state.isHumanTurn()) return;
-    if (input.mode === 'facing') return;
-    input.enterFacingMode();
+  actions.endTurn = () => input.endTurn();
+  actions.confirmFacing = () => input.confirmFacing();
+  actions.undoMove = () => input.undoMove();
+  actions.confirmAction = () => input.commitFocused();
+  actions.cancel = () => input.cancel();
+  actions.planRally = () => input.enterRallyMode();
+  actions.startRally = () => rally.confirm();
+  actions.toggleRallyUnit = (player, unitId) => rally.toggle(player, unitId);
+  actions.stopRally = (player) => rally.stop(player);
+  actions.openSkills = () => {
+    const { isHumanTurn, actionState, availableSkills, skillsOpen } = uiState.value;
+    if (isHumanTurn && !actionState.hasAttacked && availableSkills.length) patchUi({ skillsOpen: !skillsOpen });
   };
-  actions.cancel = () => input.clearSelection();
+  actions.toggleDanger = () => { patchUi({ danger: !uiState.value.danger }); refreshDanger(); };
+  actions.followUnit = (unitId, el) => renderer.tags.follow(unitId, el);
+  actions.previewDamage = (unitId, hpAfter) => renderer.tags.preview(unitId, hpAfter);
+  actions.setPreference = (key, value) => patchUi({ preferences: savePreferences({ ...preferences(), [key]: value }) });
+  actions.cycleSpeed = () => actions.setPreference('speed', preferences().speed === 2 ? 1 : 2);
+  actions.skipTurn = () => patchUi({ skipping: true });
+  actions.playSound = (name) => sounds.play(name);
+
+  // --- Match menu ---
+  actions.openMenu = () => patchUi({ menuOpen: true });
+  actions.closeMenu = () => patchUi({ menuOpen: false });
+  actions.restart = () => (state.story ? startStage(state.story.stageId) : startMatch(lastMatch));
+  actions.quit = () => (state.story ? actions.openStorySelect() : actions.toModeSelect());
+
+  new KeyboardController({
+    input, state, view: renderer.view, camera, actions,
+    isPlaying: () => uiState.value.screen === 'game' && !uiState.value.menuOpen && !uiState.value.gameOver,
+    describe: (tile) => patchUi({ cursorText: describeTile(state, input, tile) }),
+  });
 
   actions.openEditor = () => {
     teardownNet();

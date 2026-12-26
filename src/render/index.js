@@ -6,17 +6,21 @@ import { TweenScheduler } from '../core/tween.js';
 import { SceneView } from './scene.js';
 import { UnitRenderer } from './units.js';
 import { Highlights } from './highlights.js';
+import { UnitTags } from './unit-tags.js';
 import { PowerupRenderer } from './powerups.js';
 import { FloatingText } from './floating-text.js';
+import { Effects } from './effects.js';
 
 export function createRenderer(container, state, bus) {
   const view = new SceneView(container, state.world);
   const tween = new TweenScheduler();
   tween.onFrame = () => view.setPresentationActive({ camera: view._cameraActive, tweens: tween.active });
 
-  const units = new UnitRenderer(view, state, bus, tween);
+  const effects = new Effects(view, tween);
+  const units = new UnitRenderer(view, state, bus, tween, effects);
   const highlights = new Highlights(view);
-  const powerups = new PowerupRenderer(view, bus);
+  const tags = new UnitTags(view, units, state, bus);
+  const powerups = new PowerupRenderer(view, bus, effects);
   const floatingText = new FloatingText(view);
 
   bus.on('floatingText', ({ gx, gy, text, kind }) => {
@@ -32,5 +36,5 @@ export function createRenderer(container, state, bus) {
 
   view.start();
 
-  return { view, tween, units, highlights, powerups, floatingText, animator: units };
+  return { view, tween, units, highlights, tags, powerups, floatingText, animator: units };
 }

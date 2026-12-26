@@ -1,181 +1,56 @@
-/* Story level-select screen */
+/* Story map: a road through ten stages, with the chosen stage beside it. */
+#story-select { display: flex; flex-direction: column; gap: 14px; background: rgb(13 16 34 / 0.8); }
+#story-select > header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+#story-select > header .title { font-size: 2.25rem; }
+.star-total { display: flex; align-items: center; gap: 6px; margin-right: auto; font-size: 1.0625rem; }
+.story-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 348px; align-items: start; gap: 16px; }
 
-#story-select-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 101;
-  background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(88, 166, 255, 0.12) 0%, transparent 55%),
-    rgba(0, 0, 0, 0.82);
-  pointer-events: auto;
-  display: block;
-  overflow: hidden;
-}
+.story-map { overflow-x: auto; padding: 5px; overscroll-behavior: contain; }
+.story-land { position: relative; min-width: 860px; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 3px; background: #3c7a34; }
+.story-land > :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mist { fill: #141a38; opacity: 0.52; }
+.trail { fill: none; stroke: #fff3cf; stroke-width: 0.26; stroke-linecap: round; stroke-dasharray: 0.01 0.72; opacity: 0.4; }
+.trail.walked { stroke: #ffd766; stroke-width: 0.34; opacity: 1; }
+.story-land ol { list-style: none; }
+.story-land li { position: absolute; }
+.story-land li:has(.on) { z-index: 1; }
+.stop { position: absolute; transform: translate(-50%, -21px); display: grid; justify-items: center; padding: 0; font: 600 0.8125rem/1.15 var(--text); color: #fff8e6; background: none; border: 0; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.stop-mark { position: relative; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; font: 700 1.25rem/1 var(--title); color: var(--gold-light); background: linear-gradient(var(--navy), var(--navy-deep)); border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: inset 0 0 0 2px var(--gold), 0 3px 0 rgb(5 7 18 / 0.45); transition: scale 0.18s var(--spring); }
+.stop-mark .icon { width: 19px; height: 19px; }
+.stop:hover .stop-mark, .stop.on .stop-mark { scale: 1.14; }
+.stop:active .stop-mark { scale: 0.96; }
+.stop.on .stop-mark { color: #2a1a06; background: linear-gradient(#f3c667, #d79a3a); box-shadow: inset 0 0 0 2px var(--gold-light), 0 0 0 4px rgb(255 226 161 / 0.55); }
+.stop-plate { display: grid; justify-items: center; gap: 1px; margin-top: -7px; padding: 9px 9px 4px; background: rgb(13 16 34 / 0.86); border-radius: 4px; box-shadow: inset 0 0 0 1px rgb(201 155 78 / 0.55); }
+.stop.on .stop-plate { box-shadow: inset 0 0 0 1.5px var(--gold-light); }
+.stop.locked .stop-mark { color: #aab3d6; box-shadow: inset 0 0 0 2px var(--navy-line); }
+.stop.on.locked .stop-mark { background: linear-gradient(#59628f, #3a4270); }
+.stop.locked .stop-plate { color: #c3cae6; box-shadow: inset 0 0 0 1px var(--navy-line); }
+.stop .stars { gap: 0; }
+.stop .stars .icon { width: 14px; height: 14px; }
 
-#story-select-overlay .story-select-scroll {
-  position: absolute;
-  inset: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  touch-action: pan-y;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  padding: 20px;
-  padding-top: max(24px, env(safe-area-inset-top));
-  padding-bottom: max(20px, env(safe-area-inset-bottom));
-  padding-left: max(16px, env(safe-area-inset-left));
-  padding-right: max(16px, env(safe-area-inset-right));
-  transform: translateZ(0);
-}
+.stage-details { display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 116px); padding: 14px 16px 16px; overflow-y: auto; }
+.stage-details canvas { display: block; width: 100%; max-height: 190px; object-fit: cover; border: 2px solid var(--ink); border-radius: 4px; }
+.stage-details .title { font-size: 1.75rem; }
+.stage-details h3 { font-size: 0.9375rem; font-weight: 600; }
+.stage-goals { padding-left: 1.1em; font-weight: 600; }
+.stage-goals li::marker { color: var(--gold); }
+.stage-facts { color: var(--parchment-dim); }
+.stage-details .star-goals { gap: 3px; font-size: 0.9375rem; }
+.stage-classes { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; }
+.stage-classes li { width: 34px; }
+.stage-classes .class-portrait { border-radius: 3px; }
+.stage-play { position: sticky; bottom: 0; flex: none; min-height: 52px; font-size: 1.125rem; box-shadow: 0 12px 0 var(--navy-deep); }
 
-#story-select-overlay .story-select-inner {
-  width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+@media (max-width: 900px), (max-height: 520px) {
+  .story-body { grid-template-columns: 1fr 282px; gap: 10px; }
+  .story-land { min-width: 760px; }
+  #story-select > header .title { font-size: 1.625rem; }
+  .stage-details { max-height: calc(100dvh - 84px); padding: 10px 12px 9px; gap: 7px; font-size: 0.9375rem; line-height: 1.35; }
+  .stage-details .title { font-size: 1.375rem; }
+  .stage-details canvas { max-height: 96px; }
+  .stage-play { box-shadow: 0 8px 0 var(--navy-deep); }
 }
-
-#story-select-overlay .story-select-header {
-  text-align: center;
-  position: relative;
-}
-
-#story-select-overlay .story-back-btn {
-  position: absolute;
-  left: 0;
-  top: 0;
-  background: transparent;
-  border: 1px solid rgba(139, 148, 158, 0.35);
-  color: #c9d1d9;
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-#story-select-overlay .story-back-btn:hover {
-  border-color: #58a6ff;
-  color: #e6edf3;
-}
-
-#story-select-overlay .story-select-title {
-  font-family: 'Outfit', sans-serif;
-  font-size: clamp(1.6rem, 4vw, 2.1rem);
-  font-weight: 800;
-  color: #e6edf3;
-  letter-spacing: 0.06em;
-  margin: 0;
-}
-
-#story-select-overlay .story-select-tagline {
-  margin: 8px 0 0;
-  font-size: 0.9rem;
-  color: #8b949e;
-}
-
-#story-select-overlay .story-stage-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-#story-select-overlay .story-stage-card {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 14px;
-  align-items: start;
-  background: rgba(22, 27, 34, 0.92);
-  border: 1px solid rgba(48, 54, 61, 0.95);
-  border-radius: 14px;
-  padding: 16px;
-}
-
-#story-select-overlay .story-stage-card.locked {
-  opacity: 0.55;
-}
-
-#story-select-overlay .story-stage-num {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: rgba(88, 166, 255, 0.15);
-  color: #58a6ff;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-#story-select-overlay .story-stage-name {
-  margin: 0 0 6px;
-  font-size: 1.1rem;
-  color: #e6edf3;
-}
-
-#story-select-overlay .story-stage-desc {
-  margin: 0 0 8px;
-  color: #8b949e;
-  font-size: 0.88rem;
-  line-height: 1.4;
-}
-
-#story-select-overlay .story-stage-objectives {
-  margin: 0 0 8px;
-  padding-left: 1.1em;
-  color: #c9d1d9;
-  font-size: 0.85rem;
-}
-
-#story-select-overlay .story-stage-meta,
-#story-select-overlay .story-stage-classes {
-  margin: 0;
-  font-size: 0.78rem;
-  color: #8b949e;
-  line-height: 1.35;
-}
-
-#story-select-overlay .story-stage-classes {
-  margin-top: 4px;
-}
-
-#story-select-overlay .story-stage-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 100px;
-}
-
-#story-select-overlay .story-play-btn {
-  padding: 10px 18px;
-  min-width: 96px;
-}
-
-#story-select-overlay .story-locked-label {
-  font-size: 0.85rem;
-  color: #8b949e;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-@media (max-width: 640px) {
-  #story-select-overlay .story-stage-card {
-    grid-template-columns: auto 1fr;
-  }
-  #story-select-overlay .story-stage-actions {
-    grid-column: 1 / -1;
-    justify-content: stretch;
-  }
-  #story-select-overlay .story-play-btn {
-    width: 100%;
-  }
-  #story-select-overlay .story-back-btn {
-    position: static;
-    margin-bottom: 10px;
-  }
+@media (max-width: 680px) {
+  .story-body { grid-template-columns: 1fr; }
+  .stage-details { max-height: none; }
 }

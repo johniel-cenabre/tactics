@@ -7,7 +7,7 @@ export const CLASS_KEYS = [
   'oracle', 'amazon',
 ];
 
-// `gender` drives the procedural figure's hair/silhouette in the renderer.
+// `gender` matches the hero's reference art and sprite body.
 export const CLASSES = {
   knight:     { name: 'Knight',     gender: 'male',   hp: 27, maxHp: 27, mp: 5,  maxMp: 5,  str: 14, agi: 8,  vit: 14, dex: 10, luk: 4,  int: 7,  range: 1 },
   mage:       { name: 'Mage',       gender: 'female', hp: 16, maxHp: 16, mp: 22, maxMp: 22, str: 3,  agi: 3,  vit: 5,  dex: 4,  luk: 13, int: 17, range: 1 },
@@ -31,7 +31,7 @@ export const CLASSES = {
   necromancer:{ name: 'Necromancer',gender: 'male',   hp: 20, maxHp: 20, mp: 20, maxMp: 20, str: 4,  agi: 4,  vit: 7,  dex: 3,  luk: 11, int: 15, range: 1 },
   barbarian:  { name: 'Barbarian',  gender: 'male',   hp: 40, maxHp: 40, mp: 4,  maxMp: 4,  str: 16, agi: 4,  vit: 15, dex: 6,  luk: 3,  int: 2,  range: 1 },
   cannibal:   { name: 'Cannibal',   gender: 'male',   hp: 22, maxHp: 22, mp: 7,  maxMp: 7,  str: 6,  agi: 11, vit: 2,  dex: 13, luk: 9,  int: 7,  range: 4 },
-  shaman:     { name: 'Shaman',     gender: 'female', hp: 17, maxHp: 17, mp: 21, maxMp: 21, str: 4,  agi: 3,  vit: 3,  dex: 3,  luk: 16, int: 16, range: 4 },
+  shaman:     { name: 'Shaman',     gender: 'male',   hp: 17, maxHp: 17, mp: 21, maxMp: 21, str: 4,  agi: 3,  vit: 3,  dex: 3,  luk: 16, int: 16, range: 4 },
   oracle:     { name: 'Oracle',     gender: 'female', hp: 19, maxHp: 19, mp: 19, maxMp: 19, str: 5,  agi: 7,  vit: 4,  dex: 10, luk: 14, int: 10, range: 3 },
   amazon:     { name: 'Amazon',     gender: 'female', hp: 23, maxHp: 23, mp: 5,  maxMp: 5,  str: 11, agi: 9,  vit: 11, dex: 7,  luk: 4,  int: 3,  range: 3 },
 };

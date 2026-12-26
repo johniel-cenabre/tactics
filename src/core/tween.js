@@ -18,6 +18,8 @@ export class TweenScheduler {
     this._running = false;
     this._raf = null;
     this._lastTime = 0;
+    /** Playback speed; 0 pauses everything, large values fast-forward. */
+    this.timeScale = 1;
     /** Optional hook invoked once per frame while tweens are active. */
     this.onFrame = null;
   }
@@ -66,7 +68,8 @@ export class TweenScheduler {
   }
 
   _tick = (now) => {
-    const dt = now - this._lastTime;
+    // The first frame's timestamp can predate performance.now(); never run backwards.
+    const dt = Math.max(0, now - this._lastTime) * this.timeScale;
     this._lastTime = now;
 
     for (const tween of [...this._tweens]) {

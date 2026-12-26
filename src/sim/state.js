@@ -7,6 +7,7 @@
 import { IdGenerator } from '../core/ids.js';
 import { Rng } from '../core/rng.js';
 import { createSettings } from '../config.js';
+import { DEFAULT_AI_DIFFICULTY } from '../data/ai-config.js';
 
 export class GameState {
   constructor({ seed } = {}) {
@@ -28,13 +29,16 @@ export class GameState {
     // Match / turn
     this.phase = 'draft'; // 'draft' | 'playing' | 'gameover'
     this.gameMode = 'pvp'; // 'pvp' | 'pvcpu' | 'cvcpu' | 'online' | 'story'
-    this.turnCount = 0;
+    this.turnCount = 0; // single unit turns; `round` counts full passes through the initiative
+    this.round = 1;
     this.currentPlayer = 1;
     /** @type {number[]} unit ids in initiative order */
     this.initiativeOrder = [];
     this.currentTurnIndex = 0;
     this.hasMoved = false;
     this.hasAttacked = false;
+    /** Where the active unit came from, while its move can still be taken back. */
+    this.lastMove = null;
 
     // Death bookkeeping
     this.deadCorpseCount = 0;
@@ -56,8 +60,9 @@ export class GameState {
     this.localPlayerNumber = 1;
     this.playerNames = { 1: 'Player 1', 2: 'Player 2' };
 
-    // AI draft preference (mode-select controlled)
-    this.aiDraftPreference = 'balanced';
+    // CPU strength and draft preference (mode-select controlled)
+    this.aiDifficulty = DEFAULT_AI_DIFFICULTY;
+    this.aiDraftPreference = 'auto';
   }
 
   get world_() {
@@ -134,6 +139,12 @@ export class GameState {
 
   getLivingUnitsForPlayer(player) {
     return this.units.filter((u) => u.hp > 0 && u.player === player);
+  }
+
+  /** Full rounds that still fit before the turn limit. */
+  roundsLeft() {
+    const turns = this.settings.maxTurns - this.turnCount;
+    return Math.ceil(turns / Math.max(1, this.getLivingUnits().length));
   }
 
   /** Non-summoned living units, used for win checks. */
