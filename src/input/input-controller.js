@@ -199,6 +199,7 @@ export class InputController {
     this.targets = new Map();
     this.focusTarget(null);
     if (mode !== 'rally') this.rally.cancelPlan();
+    this._closeTappedCard();
   }
 
   _addTargets(units) {
@@ -305,8 +306,14 @@ export class InputController {
     this.targets = new Map();
     this.focusTarget(null);
     this.rally.cancelPlan();
+    this._closeTappedCard();
     this.highlights.clear();
     this._emitSelection();
+  }
+
+  /** A mouse or the keyboard cursor keeps pointing at a unit; after a tap its details should not linger. */
+  _closeTappedCard() {
+    if (!this.cursor) this.bus.emit('previewUnit', { unit: null });
   }
 
   /** The active unit when the player is the one deciding for it. */

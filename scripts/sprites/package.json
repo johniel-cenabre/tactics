@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node build-terrain.mjs && node build-fx.mjs && node build-heroes.mjs && node build-story-map.mjs"
+    "build": "node build-terrain.mjs && node build-fx.mjs && node build-heroes.mjs && node build-story-map.mjs && node build-icons.mjs"
   },
   "dependencies": {
     "sharp": "^0.35.0",

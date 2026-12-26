@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9ad"/><stop offset=".5" stop-color="#f3bf58"/><stop offset="1" stop-color="#b9772a"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <clipPath id="gem"><path d="M32 7 57 32 32 57 7 32z"/></clipPath>
+  </defs>
+  <!-- a board tile: gold rim, one side blue and one side red -->
+  <path d="M32 2 62 32 32 62 2 32z" fill="url(#gold)" stroke="#0d1022" stroke-width="2.400" stroke-linejoin="round"/>
+  <g clip-path="url(#gem)">
+    <path d="M32 7V32H7z" fill="#4d8dff"/><path d="M7 32H32V57z" fill="#1c49cf"/>
+    <path d="M32 7V32H57z" fill="#ff5648"/><path d="M57 32H32V57z" fill="#c01c2e"/>
+    <circle cx="32" cy="26" r="17" fill="url(#glow)"/>
+  </g>
+  <path d="M32 7 57 32 32 57 7 32z" fill="none" stroke="#0d1022" stroke-width="1.600" stroke-linejoin="round"/>
+  <!-- the sword standing on it -->
+  <g stroke="#0d1022" stroke-width="3" stroke-linejoin="round" paint-order="stroke">
+    <path d="M32 6 36.200 12V37H27.800V12z" fill="#fff"/>
+    <path d="M29.800 40h4.400v8h-4.400z" fill="#7a4a2a"/>
+    <path d="M21.500 35.500Q32 39 42.500 35.500L41.800 40.500Q32 43.500 22.200 40.500z" fill="url(#gold)"/>
+    <circle cx="32" cy="50" r="3.200" fill="url(#gold)"/>
+  </g>
+  <path d="M32 6 36.200 12V36.900Q34 37.250 32 37.250z" fill="#a9bbea"/>
+</svg>

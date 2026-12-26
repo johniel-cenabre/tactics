@@ -37,6 +37,7 @@ import { DEFAULT_AI_DIFFICULTY } from './data/ai-config.js';
 import { PlayingAI } from './ai/cpu-player.js';
 import { resetClassRecord } from './sim/records.js';
 import { EditorController } from './editor/editor-controller.js';
+import { bindBattleView, frameGame } from './ui/battle-view.js';
 import { STAGES, getStageById, getStageIndex, resolveClassPool } from './data/stages.js';
 import { getUnlockedStageIndex, saveStoryDifficulty } from './data/story-progress.js';
 
@@ -45,6 +46,7 @@ const BATTLE_START_MS = 1600;
 const BLOCKED_TILES = new Set([TileType.TREE, TileType.WATER, TileType.ROCK]);
 
 function main() {
+  if (frameGame()) return; // the game itself starts inside the frame
   const container = document.getElementById('canvas-wrap');
   const bus = new EventBus();
   const state = new GameState({ seed: Date.now() });
@@ -584,6 +586,7 @@ function main() {
   };
 
   patchUi({ screen: 'mode-select' });
+  bindBattleView();
 }
 
 main();

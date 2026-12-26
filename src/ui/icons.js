@@ -6,6 +6,7 @@ const PATHS = {
   attack: svg`<path d="M5 19l3-3M6.5 14.5l3 3M9 15 19 5V4h-1L8 14z"/>`,
   skill: svg`<path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>`,
   rally: svg`<path d="M6 21V3.5M6 4.5h12l-3.2 4 3.2 4H6"/>`,
+  goals: svg`<path d="m4 6.8 1.7 1.7L9 5.2M12.5 7H20M4 13.8l1.7 1.7L9 12.2M12.5 14H20M12.5 19.5H17"/>`,
   check: svg`<path d="m5 12.5 4.5 4.5L19 7.5"/>`,
   end: svg`<path d="M7 4h10M7 20h10M8 4c0 5 8 5 8 8s-8 3-8 8M16 4c0 5-8 5-8 8s8 3 8 8"/>`,
   undo: svg`<path d="M8 5 4 9l4 4M4 9h9.5a5 5 0 0 1 0 10H11"/>`,

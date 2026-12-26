@@ -27,9 +27,13 @@
 .hud-goals li.done::before { background: var(--green); }
 .hud-goals li.warning::before { border-color: var(--red); transform: rotate(45deg) scale(0.85); }
 
+/* Folded away on phones (see the end of this file) */
+.round-btn.goals-btn, .rally-toggle, .unit-preview .card-toggle, .battle-start ul { display: none; }
+
 /* --- rally: planned above the action bar, followed under the goals --- */
 .rally-status { width: 260px; padding: 11px 14px 12px; display: grid; gap: 9px; animation: from-left 0.3s var(--settle) both; }
 .rally-status header { display: flex; align-items: center; justify-content: space-between; }
+.rally-more { display: grid; gap: 9px; }
 .rally-status .title { display: grid; gap: 2px; font-size: 1.25rem; }
 .rally-status p { font-size: 0.875rem; line-height: 1.3; color: var(--parchment-dim); }
 .rally-plan { width: max-content; max-width: 100%; margin: 0 auto 10px; padding: 12px 14px; display: grid; justify-items: center; gap: 10px; animation: rise 0.24s var(--spring) both; }
@@ -215,63 +219,125 @@
   .order-unit:nth-child(n + 6) { display: none; }
   .unit-card { width: 262px; }
 }
+
+/* --- phones held sideways: the board comes first ---
+   One slim row on top, the unit in the lower left corner and the actions in a column
+   under the right thumb. Whatever comes and goes (skills, what an attack would do,
+   planning a rally, tips) shares one strip at the bottom, between those two. Details
+   unfold with a tap. */
 @media (max-height: 520px) {
-  #hud { gap: 8px; padding-top: max(8px, var(--safe-t)); }
-  .hud-goals { max-width: 190px; padding: 7px 11px 8px; }
+  :root {
+    --edge-t: max(8px, var(--safe-t));
+    --edge-r: max(10px, var(--safe-r));
+    --edge-b: max(8px, var(--safe-b));
+    --edge-l: max(10px, var(--safe-l));
+    --rail: 66px;
+    --card: 172px;
+    --strip-right: calc(var(--edge-r) + var(--rail) + 8px);
+    --strip-width: calc(100vw - var(--strip-right) - var(--edge-l) - var(--card) - 8px);
+  }
+  :is(#hud, #turn-menu, action-preview, unit-preview, game-tips) .panel { border-width: 1.5px; box-shadow: inset 0 0 0 1px var(--gold), 0 3px 10px rgb(5 7 18 / 0.35); }
+
+  /* top row */
+  #hud { gap: 8px; padding: var(--edge-t) var(--edge-r) 0 var(--edge-l); }
+  .round-btn, .danger-btn { width: 40px; height: 40px; }
+  .round-btn .icon, .danger-btn .icon { width: 21px; height: 21px; }
+  .hud-buttons { gap: 6px; }
+  .danger-btn { position: fixed; top: var(--edge-t); right: calc(var(--edge-r) + 92px); justify-content: center; padding: 0; }
+  .hud-order { gap: 8px; padding: 3px 9px 7px; }
+  .hud-order ol { gap: 4px; }
+  .order-unit { width: 22px; border-width: 2px; border-radius: 4px; }
+  .order-unit.now { width: 27px; }
+  .order-unit .class-portrait { border-radius: 2px; }
+  .order-unit .crest { bottom: -6px; width: 10px; height: 10px; margin-left: -5px; border-width: 1.5px; }
+  .hud-round { padding-left: 8px; font-size: 0.75rem; line-height: 1.25; }
+  .hud-round strong { font-size: 0.8125rem; }
+
+  .hud-left { position: relative; display: flex; flex-wrap: wrap; gap: 6px; }
+  .round-btn.goals-btn { display: grid; }
+  .goals-btn.warning { color: #ffb4ac; }
+  .round-btn[aria-expanded='true'] { color: #2a1a06; background: linear-gradient(#f3c667, #d79a3a); }
+  .hud-goals:not(.open), .rally-more:not(.open) { display: none; }
+  .hud-goals, .rally-more { position: absolute; left: 0; top: calc(100% + 9px); width: 216px; animation-duration: 0.18s; }
+  .hud-goals { max-width: none; padding: 8px 12px 10px; }
   .hud-goals .title { font-size: 1.0625rem; }
-  .hud-goals ul { margin-top: 2px; }
-  .hud-goals li { font-size: 0.8125rem; padding-left: 18px; }
-  .hud-goals li:nth-child(n + 3) { display: none; }
-  .hud-left { gap: 6px; }
-  .rally-status { width: 200px; padding: 5px 10px 9px; gap: 5px; }
-  .rally-status .title { font-size: 1.0625rem; }
-  .rally-status .title small { font-size: 0.75rem; }
-  .rally-status .btn { min-height: 36px; padding: 4px 12px; font-size: 0.875rem; }
-  .rally-status p { display: none; }
-  .rally-status .rally-units { gap: 5px; }
-  .rally-status .rally-unit { width: 30px; border-width: 2px; }
-  .rally-plan { margin-bottom: 6px; padding: 7px 10px 10px; gap: 7px; font-size: 0.875rem; }
-  .rally-plan .rally-unit { width: 44px; }
-  .rally-check { width: 17px; height: 17px; }
-  .hud-order { gap: 10px; padding: 6px 10px 8px; }
-  .hud-order ol { gap: 5px; }
-  .order-unit { width: 28px; border-width: 2px; }
-  .order-unit.now { width: 36px; }
-  .order-unit:nth-child(n + 7) { display: none; }
-  .hud-round { font-size: 0.8125rem; padding-left: 10px; }
-  .hud-round strong { font-size: 0.875rem; }
-  .round-btn { width: 46px; height: 46px; }
-  .hud-buttons { gap: 7px; }
+  .hud-goals li { font-size: 0.875rem; }
 
-  #turn-menu { gap: 8px; padding-bottom: max(8px, var(--safe-b)); }
-  .unit-card { width: 212px; gap: 9px; padding: 8px; }
-  .unit-card-portrait { width: 46px; }
-  .unit-card-body { gap: 3px; }
-  .unit-card .title { font-size: 1.0625rem; }
-  .unit-card .title small { font-size: 0.75rem; }
-  .meters { font-size: 0.8125rem; gap: 2px 6px; }
-  .meter { height: 8px; }
-  .unit-card .stats { grid-template-columns: repeat(2, 1fr); font-size: 0.8125rem; }
-  .link-btn { min-height: 32px; font-size: 0.8125rem; padding: 2px 0; }
-  .action-bar { gap: 6px; padding: 7px; }
-  .action { flex-direction: column; gap: 2px; min-width: 66px; min-height: 52px; padding: 4px 8px; font-size: 0.8125rem; }
-  .action .icon { width: 21px; height: 21px; }
-  .action-hint { font-size: 0.875rem; }
-  .danger-btn { height: 46px; padding: 0 12px; }
-  .skill-list { max-height: 62vh; overflow-y: auto; }
+  .rally-status { width: auto; padding: 0; }
+  .rally-status header { height: 37px; }
+  .rally-status .title { display: none; }
+  .rally-toggle { display: flex; align-items: center; gap: 5px; height: 100%; padding: 0 9px 0 7px; font: 600 0.875rem/1 var(--text); color: var(--gold-light); background: none; border: 0; cursor: pointer; }
+  .rally-toggle .icon { width: 19px; height: 19px; }
+  .rally-status header .btn { min-height: 0; height: 100%; padding: 0 12px; font-size: 0.875rem; border-width: 0 0 0 1.5px; border-radius: 0 4px 4px 0; }
+  .rally-more { padding: 9px 9px 8px; background: linear-gradient(var(--navy), var(--navy-deep)); border: 1.5px solid var(--ink); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--gold); }
+  .rally-status p { font-size: 0.8125rem; }
+  :is(.rally-status, .rally-plan) .rally-unit { width: 36px; border-width: 2px; }
+  .rally-units { gap: 6px; }
+  .rally-check { right: -4px; bottom: -4px; width: 16px; height: 16px; }
+  .rally-check .icon { width: 11px; height: 11px; }
 
-  .action-preview { width: 212px; padding: 8px 11px 9px; gap: 6px; }
-  .action-preview .title { font-size: 1.125rem; }
-  .action-preview .btn { min-height: 44px; }
-  .figures { gap: 2px 13px; }
-  .figures strong { font-size: 1.25rem; }
-  .figures > * { font-size: 0.8125rem; }
-  .unit-preview { top: 62px; width: 232px; max-height: calc(100dvh - 128px); padding: 9px; gap: 6px; pointer-events: auto; }
-  .unit-preview .title { font-size: 1.0625rem; margin-bottom: 4px; }
-  .unit-preview-portrait { width: 44px; }
-  .unit-preview .stats { grid-template-columns: repeat(3, 1fr); gap: 1px 10px; font-size: 0.8125rem; }
-  .unit-preview-skills { font-size: 0.8125rem; }
-  .tip { left: auto; right: max(18px, var(--safe-r)); bottom: 64px; width: 252px; transform: none; padding: 9px 12px; gap: 5px; font-size: 0.875rem; line-height: 1.35; }
+  /* bottom corners */
+  #turn-menu { gap: 8px; grid-template-columns: 1fr auto; padding: 0 var(--edge-r) var(--edge-b) var(--edge-l); }
+  .unit-card { position: relative; width: var(--card); gap: 7px; padding: 6px 8px 6px 6px; }
+  .unit-card-portrait { width: 34px; border-radius: 3px; }
+  .unit-card-body { gap: 2px; }
+  .unit-card .title { gap: 6px; font-size: 0.9375rem; white-space: nowrap; }
+  .title small { font-size: 0.75rem; }
+  .meters { font-size: 0.75rem; line-height: 1.2; gap: 1px 5px; }
+  .meter { height: 7px; }
+  .chip { padding: 0 5px; font-size: 0.75rem; }
+  .chips { gap: 3px; }
+  .stats { font-size: 0.8125rem; }
+  .unit-card .stats { grid-template-columns: repeat(2, 1fr); gap: 0 14px; width: calc(100% + 41px); margin: 4px 0 0 -41px; } /* under the portrait too */
+  .stats dd { white-space: nowrap; }
+  /* The whole card is the switch for its details. */
+  .card-toggle { position: absolute; inset: 0; min-height: 0; padding: 0; background: none; border: 0; border-radius: 6px; cursor: pointer; }
+  .unit-preview .card-toggle { display: block; }
+
+  .action-area { position: static; }
+  .action-bar { flex-direction: column; align-items: stretch; gap: 4px; width: var(--rail); padding: 4px; }
+  .action { flex-direction: column; gap: 1px; min-width: 0; min-height: 42px; padding: 3px 2px; font-size: 0.75rem; line-height: 1.1; }
+  .action .icon { width: 19px; height: 19px; }
+  .action-hint { padding: 5px 4px; font-size: 0.75rem; line-height: 1.3; text-align: center; }
+
+  /* the shared strip */
+  :is(.skill-list, .rally-plan, .action-preview, .tip) { position: fixed; inset: auto var(--strip-right) var(--edge-b) auto; width: auto; max-width: var(--strip-width); margin: 0; }
+  .skill-list { width: 270px; max-height: calc(100dvh - 64px); overflow-y: auto; transform: none; gap: 4px; padding: 6px; }
+  .skill { min-height: 44px; padding: 5px 9px 6px; font-size: 0.8125rem; line-height: 1.25; }
+  .skill-name { font-size: 0.9375rem; }
+  .rally-plan { padding: 7px 10px 10px; gap: 6px; font-size: 0.8125rem; line-height: 1.3; }
+
+  .action-preview { transform: none !important; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px 10px; padding: 6px 6px 6px 12px; }
+  .action-preview .title { font-size: 1rem; white-space: nowrap; }
+  .action-preview .title small { font-size: 0.8125rem; }
+  .action-preview .btn { grid-area: 1 / 3 / 4 / 4; min-height: 46px; max-width: 104px; padding: 4px 14px; font-size: 0.9375rem; }
+  .action-preview :is(.figures, p) { grid-area: 2 / 1 / 3 / 3; }
+  .action-preview p { font-size: 0.8125rem; line-height: 1.3; }
+  .action-preview .figures:not(:has(*)) { display: none; }
+  .action-preview .chips { grid-area: 1 / 2 / 2 / 3; }
+  .action-preview .chips:has(> :nth-child(2)) { grid-area: 3 / 1 / 4 / 3; } /* several notes get a row of their own */
+  .figures { flex-wrap: nowrap; gap: 13px; }
+  .figures > * { display: flex; align-items: baseline; gap: 4px; font-size: 0.75rem; white-space: nowrap; }
+  .figures strong { font-size: 1.0625rem; }
+
+  .tip { transform: none; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 7px 7px 7px 12px; font-size: 0.8125rem; line-height: 1.35; }
+  .tip > div { flex-direction: column-reverse; gap: 2px; }
+  .tip .btn { min-height: 40px; padding: 4px 14px; font-size: 0.875rem; }
+  .tip .link-btn { font-size: 0.75rem; }
+
+  /* someone else's details, out of the way of the actions */
+  .unit-preview { inset: calc(var(--edge-t) + 49px) auto auto var(--edge-l); width: 214px; max-height: calc(100dvh - 130px); padding: 7px 9px 8px 7px; gap: 5px; pointer-events: auto; animation-name: from-left; }
+  .unit-preview header { gap: 8px; }
+  .unit-preview .title { font-size: 0.9375rem; margin-bottom: 2px; }
+  .unit-preview-portrait { width: 34px; border-radius: 3px; }
+  .unit-preview .stats { grid-template-columns: repeat(4, auto); gap: 0 9px; font-size: 0.75rem; }
+  .unit-preview .stats div { gap: 3px; }
+  .unit-preview-skills { gap: 3px; padding-top: 4px; font-size: 0.8125rem; line-height: 1.3; }
+  .unit-preview:not(.full) .unit-preview-skills span { display: none; }
+
+  /* moments and the pause menu */
+  .battle-start { align-content: center; gap: 10px; }
+  .battle-start ul { display: grid; gap: 2px; justify-items: center; list-style: none; font-size: 1.0625rem; }
   .match-menu { padding: 14px 18px; }
   .match-menu > .title { font-size: 1.5rem; }
   .match-menu-actions { margin: 8px 0 12px; }

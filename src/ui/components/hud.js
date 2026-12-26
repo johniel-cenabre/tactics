@@ -3,6 +3,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
+import { battleGoals } from '../goals.js';
 import { icon } from '../icons.js';
 import { play, SPRING, trackMoves } from '../motion.js';
 import { classPortrait } from './class-portrait.js';
@@ -11,9 +12,22 @@ import { crest } from './status.js';
 
 const LAST_ROUNDS = 3;
 
-// Top of the battle screen: the goal, who acts next, and the menu. Light DOM.
+// Top of the battle screen: the goal, who acts next, and the menu. Phones fold the
+// goals and the rally's units behind buttons; only one of them is open at a time.
+// Light DOM.
 class Hud extends SignalWatcher(LitElement) {
+  static properties = { _open: { state: true } }; // 'goals', 'rally-<player>' or null
   createRenderRoot() { return this; }
+
+  constructor() {
+    super();
+    this._open = null;
+    window.addEventListener('pointerdown', (e) => { if (this._open && !e.target.closest?.('.hud-left')) this._open = null; });
+  }
+
+  _toggle(what) {
+    this._open = this._open === what ? null : what;
+  }
 
   /** Slide the portraits along when the order changes; skip it while fast-forwarding. */
   willUpdate() {
@@ -35,11 +49,11 @@ class Hud extends SignalWatcher(LitElement) {
   }
 
   _goals(s) {
-    const goals = s.story?.objectives?.length
-      ? s.story.objectives
-      : [{ text: 'Defeat every enemy' }, { text: 'Or hold the center when the rounds run out' }];
+    const goals = battleGoals(s.story), open = this._open === 'goals';
     return html`
-      <section class="panel hud-goals" aria-label="Goals">
+      <button type="button" class="panel round-btn goals-btn ${goals.some((g) => g.danger) ? 'warning' : ''}" aria-label="Goals"
+        aria-expanded=${open} @click=${() => this._toggle('goals')}>${icon('goals')}</button>
+      <section class="panel hud-goals ${open ? 'open' : ''}" aria-label="Goals">
         <h2 class="title">${s.story?.name ?? 'Battle'}</h2>
         <ul>
           ${goals.map((g) => html`<li class="${g.done ? 'done' : ''} ${g.danger ? 'warning' : ''}">${g.text}</li>`)}
@@ -60,7 +74,7 @@ class Hud extends SignalWatcher(LitElement) {
         </ol>
         <p class="hud-round ${left <= LAST_ROUNDS ? 'ending' : ''}">
           <strong>Round ${s.round}</strong>
-          <span>${left === 1 ? 'Last round' : `${left} rounds left`}</span>
+          <span>${left === 1 ? html`Last<span class="wide"> round</span>` : html`${left} <span class="wide">rounds </span>left`}</span>
         </p>
       </section>`;
   }
@@ -75,7 +89,7 @@ class Hud extends SignalWatcher(LitElement) {
         ${playing ? html`
           <div class="hud-left">
             ${this._goals(s)}
-            ${s.rallies.filter((r) => !r.planning).map(rallyStatus)}
+            ${s.rallies.filter((r) => !r.planning).map((r) => rallyStatus(r, this._open === `rally-${r.player}`, () => this._toggle(`rally-${r.player}`)))}
           </div>
           ${this._order(s)}` : ''}
         <div class="hud-buttons">

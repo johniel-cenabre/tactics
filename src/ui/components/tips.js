@@ -30,7 +30,7 @@ class Tips extends SignalWatcher(LitElement) {
 
   render() {
     const s = uiState.value, { tips, seenTips } = s.preferences;
-    const ready = tips && s.screen === 'game' && s.phase === 'playing' && s.isHumanTurn && s.selectedUnit && !s.actionPreview && !s.skillsOpen && !s.rallies.some((r) => r.planning);
+    const ready = tips && s.screen === 'game' && s.phase === 'playing' && s.isHumanTurn && s.selectedUnit && !s.actionPreview && !s.skillsOpen && !s.actionState.choosingFacing && !s.rallies.some((r) => r.planning);
     const tip = ready && TIPS.find((t) => !seenTips.includes(t.id) && t.when(s));
     if (!tip) return html``;
     return html`${keyed(tip.id, html`

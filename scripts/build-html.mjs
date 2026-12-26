@@ -8,6 +8,6 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const template = readFileSync(join(root, 'src', 'index.html'), 'utf8');
-const html = template.replace('game.bundle.js', 'game.js');
+const html = template.replace('game.bundle.js', 'game.js').replaceAll('../assets/', 'assets/');
 writeFileSync(join(root, 'index.html'), html);
 console.log('Wrote index.html');

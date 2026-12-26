@@ -10,9 +10,12 @@ import { effectChips, meter } from './status.js';
 
 const STATS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
 const COMPACT = window.matchMedia('(max-height: 520px), (max-width: 900px)');
+/** Words that only show where there is room for them. */
+const wide = (text) => html`<span class="wide">${text}</span>`;
 
 // Bottom of the battle screen: the active unit on the left, its actions in the
-// middle and the enemy range switch on the right. Light DOM.
+// middle and the enemy range switch on the right. On phones the actions stand in a
+// column under the right thumb instead. Light DOM.
 class TurnMenu extends SignalWatcher(LitElement) {
   createRenderRoot() { return this; }
 
@@ -46,14 +49,14 @@ class TurnMenu extends SignalWatcher(LitElement) {
       <section class="panel unit-card player-${u.player} level-${u.level}" aria-label="Active unit">
         ${classPortrait(u.class, 'unit-card-portrait')}
         <div class="unit-card-body">
-          <h2 class="title">${u.name} <small>Level ${u.level}</small></h2>
+          <h2 class="title">${u.name} <small>${wide('Level ')}<span class="narrow">Lv </span>${u.level}</small></h2>
           <div class="meters">
             ${meter('HP', u.lowHp ? 'low' : 'hp', u.hp, u.maxHp)}
             ${meter('MP', 'mp', u.mp, u.maxMp)}
           </div>
           ${effectChips(u)}
-          <button type="button" class="link-btn" aria-expanded=${this._showStats} @click=${() => this._toggleStats()}>
-            ${this._showStats ? 'Hide stats' : 'Show stats'}
+          <button type="button" class="link-btn card-toggle" aria-label="Stats" aria-expanded=${this._showStats} @click=${() => this._toggleStats()}>
+            ${wide(this._showStats ? 'Hide stats' : 'Show stats')}
           </button>
           ${this._showStats ? html`
             <dl class="stats">
@@ -94,7 +97,7 @@ class TurnMenu extends SignalWatcher(LitElement) {
     const { attackMode, skillMode, choosingFacing, hasAttacked } = s.actionState;
     if (choosingFacing) {
       return html`
-        <p class="action-hint">Choose where to face, then confirm.</p>
+        <p class="action-hint wide">Choose where to face, then confirm.</p>
         <button type="button" class="btn btn-gold action" @click=${() => actions.confirmFacing()}>Face this way</button>`;
     }
     return html`
@@ -102,17 +105,17 @@ class TurnMenu extends SignalWatcher(LitElement) {
       ${this._action('skill', 'Skill', '2', () => (skillMode ? actions.cancel() : actions.openSkills()),
         { on: skillMode || s.skillsOpen, disabled: hasAttacked || !s.availableSkills.length, expanded: s.skillsOpen })}
       ${this._action('rally', 'Rally', '3', () => actions.planRally())}
-      ${s.canUndo ? this._action('undo', 'Undo move', 'Z', () => actions.undoMove()) : ''}
+      ${s.canUndo ? this._action('undo', html`Undo${wide(' move')}`, 'Z', () => actions.undoMove()) : ''}
       ${this._action('end', 'End turn', 'E', () => actions.endTurn())}`;
   }
 
   _waiting(s) {
     const online = s.gameMode === 'online';
     return html`
-      <p class="action-hint">${s.rallying ? `${s.selectedUnit?.name} is on the way to the rally…` : online ? 'Waiting for your opponent…' : s.selectedUnit ? `${s.selectedUnit.name} is acting…` : 'Enemy turn'}</p>
+      <p class="action-hint ${online ? '' : 'wide'}">${s.rallying ? `${s.selectedUnit?.name} is on the way to the rally…` : online ? 'Waiting for your opponent…' : s.selectedUnit ? `${s.selectedUnit.name} is acting…` : 'Enemy turn'}</p>
       ${online ? '' : html`
         <button type="button" class="btn action" ?disabled=${s.skipping} @click=${() => actions.skipTurn()}>
-          ${icon('skip')}<span>${s.gameMode === 'cvcpu' ? 'Skip turn' : 'Skip to my turn'}</span>
+          ${icon('skip')}<span>Skip${wide(s.gameMode === 'cvcpu' ? ' turn' : ' to my turn')}</span>
         </button>`}`;
   }
 
@@ -130,7 +133,7 @@ class TurnMenu extends SignalWatcher(LitElement) {
             ${plan ? rallyPlanActions(plan) : s.isHumanTurn ? this._actions(s) : this._waiting(s)}
           </section>
         </div>
-        <button type="button" class="panel danger-btn ${s.danger ? 'on' : ''}" aria-pressed=${s.danger} aria-keyshortcuts="R"
+        <button type="button" class="panel danger-btn ${s.danger ? 'on' : ''}" aria-label="Enemy range" aria-pressed=${s.danger} aria-keyshortcuts="R"
           @click=${() => actions.toggleDanger()}>
           ${icon('danger')}<span>Enemy range</span><kbd>R</kbd>
         </button>
