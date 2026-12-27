@@ -11,7 +11,7 @@ export function bindSounds(bus, state, sounds) {
     attacker = unit;
     sounds.play((unit.range ?? 1) > 2 ? 'shot' : 'swing');
   });
-  bus.on('unitSkill', ({ unit, skill }) => { attacker = unit; sounds.play(skillLook(skill).charged ? 'charge' : 'spell'); });
+  bus.on('unitSkill', ({ unit, skill }) => { attacker = unit; sounds.play(skillLook(skill).stage === 'spell' ? 'charge' : 'spell'); });
   bus.on('spellReleased', () => sounds.play('spell'));
   bus.on('blowReleased', () => sounds.play('swing'));
   bus.on('shotReleased', () => sounds.play('shot'));

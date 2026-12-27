@@ -1,12 +1,13 @@
-// The stage for damaging spells and skills: the board darkens, pools of light follow
-// the attacker, the shot and its target, and sparks stream into the attacker's hands.
-// Skills get a lighter version of it than spells.
+// The stage for spells and skills: the board darkens, pools of light follow the
+// caster, the shot and its target, and sparks stream into the caster's hands.
+// Damaging spells get the darkest one, buffs, debuffs and heals the lightest.
 //
 // The darkness is one screen-sized layer and all sparks are one instanced draw whose
-// motion runs on the GPU. Both exist only while the attack lasts.
+// motion runs on the GPU. Both exist only while the skill lasts.
 
 import * as THREE from 'three';
 import { linear } from '../core/tween.js';
+import { LIGHT_STRENGTH } from '../data/battle-fx.js';
 import { BILLBOARD } from './sprites/shader-chunks.js';
 import { createSpriteQuad } from './sprites/quad.js';
 import { clamp01, easeOut, lerp } from './motion.js';
@@ -44,16 +45,17 @@ const SHADE_FRAGMENT = /* glsl */ `
       glow += (i < 2 ? uColor : uAccent) * light.w * exp(-r * 3.2);
     }
     float a = uDark * (1.0 - min(lit, 1.0));
-    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + min(glow, 1.4) * uDark * 0.24, a);
+    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + min(glow, 1.4) * min(uDark * 2.0, 1.0) * ${(0.26 * LIGHT_STRENGTH).toFixed(3)}, a);
   }
 `;
 
-const MOTES = 34, ARCS = 6; // plus one glowing core
+const MOTES = 26, ARCS = 4; // plus one glowing core
 
-/** How dark the board gets and how many of the sparks appear; skills only draw motes. */
+/** How dark the board gets and how many of the sparks appear; only spells crackle. */
 const STAGES = {
   spell: { darkness: 0.74, sparks: MOTES + ARCS + 1 },
-  skill: { darkness: 0.42, sparks: 14 },
+  skill: { darkness: 0.42, sparks: 9 },
+  support: { darkness: 0.3, sparks: 14 },
 };
 
 const SPARK_VERTEX = /* glsl */ `
@@ -79,7 +81,7 @@ const SPARK_VERTEX = /* glsl */ `
       float a = aSeed.x + life * 1.7;
       vec2 dir = vec2(cos(a), sin(a));
       float r = mix(1.35, 0.06, life * life) * (0.7 + 0.45 * aSeed.y);
-      size = vec2(0.075, mix(0.09, 0.34, life));
+      size = vec2(0.07, mix(0.1, 0.4, life));
       local = dir * r * vec2(1.0, 0.85) + dir * q.y * size.y + vec2(-dir.y, dir.x) * q.x * size.x;
       bright = smoothstep(0.0, 0.2, life) * (1.0 - smoothstep(0.88, 1.0, life)) * smoothstep(0.0, 0.2, uCharge);
     } else if (aSeed.w < 1.5) {
@@ -93,14 +95,14 @@ const SPARK_VERTEX = /* glsl */ `
       bright = step(0.42, hash(beat * 2.3 + aSeed.x)) * smoothstep(0.2, 0.6, uCharge);
       vLook.z = beat + aSeed.x;
     } else {
-      size = vec2(mix(0.15, 1.25, uCharge) * (1.0 + 0.07 * sin(uAge * 34.0)));
+      size = vec2(mix(0.15, 0.95, uCharge) * (1.0 + 0.07 * sin(uAge * 34.0)));
       local = q * size;
       bright = smoothstep(0.0, 0.15, uCharge);
     }
     vLook.x = aSeed.w;
     vAccent = aSeed.w < 1.5 ? step(0.55, fract(aSeed.z * 7.0)) : 0.0;
     vLook.y = bright;
-    vCells = max(floor(size * 34.0), 2.0);
+    vCells = max(floor(size * 60.0), 4.0);
     gl_Position = billboard(uAnchor, local + vec2(0.0, uUp));
     gl_Position.z -= 0.0008 * gl_Position.w;
   }
@@ -130,8 +132,10 @@ const SPARK_FRAGMENT = /* glsl */ `
     }
     heat *= vLook.y;
     if (heat <= 0.02) discard;
-    vec3 c = mix(mix(uColor, uAccent, vAccent) * min(heat * 1.9, 1.35), vec3(1.0), smoothstep(0.72, 1.15, heat) * 0.95);
-    gl_FragColor = vec4(c, min(heat, 1.0) * 0.45); // premultiplied, leaning additive
+    vec3 hue = mix(uColor, uAccent, vAccent);
+    vec3 c = mix(hue, vec3(1.0), smoothstep(0.95, 1.5, heat) * 0.5); // neon: only the very core pales
+    float a = min(heat * 1.15, 1.0);
+    gl_FragColor = vec4(c * a, a * 0.7) * ${LIGHT_STRENGTH.toFixed(2)};
   }
 `;
 
@@ -222,7 +226,7 @@ export class SpellStage {
 
   /**
    * Set the stage. Positions are live vectors: the lights keep following them.
-   * @param {'spell'|'skill'} o.kind
+   * @param {'spell'|'skill'|'support'} o.kind
    * @param {THREE.Vector3} o.hands where the power gathers, from the caster's feet; `up` above them
    */
   begin({ kind, caster, target, hands, up = CHEST, color, accent }) {
@@ -239,6 +243,7 @@ export class SpellStage {
     this.sparks.geometry.instanceCount = sparks;
     this._dimTo(darkness, DIM_MS);
     return {
+      kind,
       /** Wind-up progress, 0..1, with the seconds it has lasted. */
       charge: (t, seconds) => {
         this.sparks.visible = true;

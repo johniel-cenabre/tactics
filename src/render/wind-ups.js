@@ -1,4 +1,4 @@
-// How fighters wind up for a damage skill. `glint` says where the weapon flashes at the
+// How fighters wind up for a weapon skill. `glint` says where the weapon flashes at the
 // end: how far ahead of the body (negative = drawn behind it). `at` takes progress 0..1
 // and returns how the body is held at that moment:
 //   draw         how far the weapon is drawn back, 0..1
