@@ -8,6 +8,9 @@ export const BASE_HEIGHT = 0.35;
 /** Minimum tiles a unit can move in one turn (waived by an active AGI debuff). */
 export const MIN_REACHABLE_MOVES = 4;
 
+/** Each hero can be drafted once, so two full armies have to fit the roster. */
+export const MAX_UNITS_PER_ARMY = 12;
+
 /** Default match settings. Cloned into a mutable settings object at boot. */
 export const DEFAULT_SETTINGS = {
   gridW: 35,

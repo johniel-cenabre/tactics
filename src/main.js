@@ -4,7 +4,7 @@
 // this file only connects the pieces — no game rules live here.
 
 import { EventBus } from './core/events.js';
-import { createSettings, DEFAULT_SETTINGS } from './config.js';
+import { createSettings, DEFAULT_SETTINGS, MAX_UNITS_PER_ARMY } from './config.js';
 import { GameState } from './sim/state.js';
 import { GameController } from './sim/commands.js';
 import { createWorld } from './world/worldgen.js';
@@ -213,7 +213,7 @@ function main() {
       gridH: isShort ? 15 : (cfg.gridH || DEFAULT_SETTINGS.gridH),
       centerPlazaRadius: isShort ? 0.35 : (cfg.centerPlazaRadius || DEFAULT_SETTINGS.centerPlazaRadius),
       maxTurns: isShort ? 100 : (cfg.maxTurns || DEFAULT_SETTINGS.maxTurns),
-      draftPicksPerPlayer: cfg.numUnits || DEFAULT_SETTINGS.draftPicksPerPlayer,
+      draftPicksPerPlayer: Math.min(cfg.numUnits || DEFAULT_SETTINGS.draftPicksPerPlayer, MAX_UNITS_PER_ARMY),
       moveDurationMs: cfg.moveDurationMs != null ? cfg.moveDurationMs : DEFAULT_SETTINGS.moveDurationMs,
     });
 

@@ -1997,7 +1997,7 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
 }
 .draft-teams {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
   padding-right: 52px;
 }
@@ -2205,11 +2205,10 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
     margin: 0;
     gap: 4px;
     flex-wrap: nowrap;
-    overflow: hidden;
   }
   .draft-team li {
     width: 24px;
-    flex: none;
+    min-width: 0;
   }
   .draft-head .title {
     font-size: 1.25rem;
@@ -2263,7 +2262,9 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   }
   .draft-placement {
     padding: 8px 12px 9px;
-    width: min(480px, 70vw);
+    width: max-content;
+    min-width: min(480px, 70vw);
+    max-width: calc(100vw - 2 * max(14px, var(--safe-l), var(--safe-r)));
   }
   .draft-placement p {
     margin-top: 6px;

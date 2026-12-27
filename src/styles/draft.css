@@ -11,7 +11,7 @@
   padding: 18px 20px;
   animation: card-in 0.24s var(--settle) both;
 }
-.draft-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding-right: 52px; }
+.draft-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; padding-right: 52px; }
 .draft-team h3 { font-size: 0.9375rem; font-weight: 600; }
 .draft-team ul { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; list-style: none; }
 .draft-team li { width: 38px; aspect-ratio: 3 / 4; border: 2px solid var(--blue); border-radius: 5px; overflow: hidden; }
@@ -58,8 +58,8 @@
 @media (max-height: 520px), (max-width: 760px) {
   .draft-panel { gap: 8px; padding: 10px 12px; }
   .draft-team h3 { display: none; }
-  .draft-team ul { margin: 0; gap: 4px; flex-wrap: nowrap; overflow: hidden; }
-  .draft-team li { width: 24px; flex: none; }
+  .draft-team ul { margin: 0; gap: 4px; flex-wrap: nowrap; }
+  .draft-team li { width: 24px; min-width: 0; } /* one row: big armies get smaller portraits */
   .draft-head .title { font-size: 1.25rem; }
   .draft-head .segments button { min-height: 40px; padding: 4px 11px; font-size: 0.875rem; }
   .draft-body { grid-template-columns: 1fr 236px; gap: 11px; }
@@ -73,6 +73,6 @@
   .draft-details .stats { grid-template-columns: repeat(3, 1fr); gap: 1px 10px; font-size: 0.8125rem; }
   .draft-skills { gap: 5px; font-size: 0.8125rem; line-height: 1.35; }
   .draft-details .btn { position: sticky; bottom: 0; box-shadow: 0 -8px 10px var(--navy-deep); }
-  .draft-placement { padding: 8px 12px 9px; width: min(480px, 70vw); }
+  .draft-placement { padding: 8px 12px 9px; width: max-content; min-width: min(480px, 70vw); max-width: calc(100vw - 2 * max(14px, var(--safe-l), var(--safe-r))); }
   .draft-placement p { margin-top: 6px; font-size: 1rem; }
 }

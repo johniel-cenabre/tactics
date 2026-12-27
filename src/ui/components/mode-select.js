@@ -3,7 +3,7 @@ import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
 import { AI_DIFFICULTY_OPTIONS, DEFAULT_AI_DIFFICULTY } from '../../data/ai-config.js';
 import { AI_DRAFT_PREFERENCE_OPTIONS } from '../../data/draft-config.js';
-import { DEFAULT_SETTINGS, DEV_MODE } from '../../config.js';
+import { DEFAULT_SETTINGS, DEV_MODE, MAX_UNITS_PER_ARMY } from '../../config.js';
 import { assetUrl } from '../../core/asset-url.js';
 import { icon } from '../icons.js';
 
@@ -52,7 +52,8 @@ class ModeSelect extends SignalWatcher(LitElement) {
       <div class="field">
         <label for="mode-${key}">${label}</label>
         <input id="mode-${key}" type="number" inputmode="numeric" .value=${String(this.form[key])} min=${min} max=${max} step=${step}
-          @input=${(e) => this._upd(key, Number(e.target.value))} />
+          @input=${(e) => this._upd(key, Number(e.target.value))}
+          @change=${(e) => this._upd(key, Math.min(max, Math.max(min, Number(e.target.value))))} />
       </div>`;
   }
 
@@ -85,7 +86,7 @@ class ModeSelect extends SignalWatcher(LitElement) {
     return html`
       ${versusCpu ? '' : this._segments('mapMode', 'Map size', MAP_SIZES)}
       ${versusCpu ? this._segments('aiDifficulty', 'AI difficulty', AI_DIFFICULTY_OPTIONS) : ''}
-      ${this._number('numUnits', 'Units per army', { max: 20 })}
+      ${this._number('numUnits', 'Units per army', { max: MAX_UNITS_PER_ARMY })}
       ${versusCpu ? this._select('aiDraftPreference', 'How the AI drafts', AI_DRAFT_PREFERENCE_OPTIONS) : ''}
       ${this.mode === 'cvcpu' ? this._number('numGames', 'Matches to play') : ''}
       ${DEV_MODE ? html`
