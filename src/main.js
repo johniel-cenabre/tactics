@@ -38,6 +38,7 @@ import { PlayingAI } from './ai/cpu-player.js';
 import { resetClassRecord } from './sim/records.js';
 import { EditorController } from './editor/editor-controller.js';
 import { bindBattleView, frameGame } from './ui/battle-view.js';
+import { bindStayAwake } from './ui/stay-awake.js';
 import { STAGES, getStageById, getStageIndex, resolveClassPool } from './data/stages.js';
 import { getUnlockedStageIndex, saveStoryDifficulty } from './data/story-progress.js';
 
@@ -587,6 +588,7 @@ function main() {
 
   patchUi({ screen: 'mode-select' });
   bindBattleView();
+  bindStayAwake();
 }
 
 main();
