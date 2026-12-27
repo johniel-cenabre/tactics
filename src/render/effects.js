@@ -182,6 +182,42 @@ export class Effects {
     this.play('stab', 260, () => ({ x: pos.x, y: pos.y, z: pos.z, up: CHEST, roll, scale: 0.95 }), { color });
   }
 
+  /** The blow of a damage skill, struck in light: big, layered and bursting out the far side. */
+  lightBlow(style, pos, dx, dz, { color, accent, scale = 1 }) {
+    const angle = this.screenAngle(dx, dz);
+    const stroke = (sprite, delay, duration, look, tint) => this.play(sprite, duration, (t) => ({
+      x: pos.x, y: pos.y, z: pos.z, up: CHEST, ...look, alpha: Math.min(1, (1 - t) * 3),
+    }), { color: tint, delay });
+    if (style === 'claw') {
+      for (const [i, roll] of [-0.35, 0.95, 0.2].entries()) stroke('claw', i * 75, 300, { roll, scale: (1.5 + i * 0.25) * scale }, i === 1 ? accent : color);
+    } else if (style === 'stab') {
+      for (const [i, tilt] of [0.16, -0.16, 0].entries()) stroke('stab', i * 60, 280, { roll: angle + tilt, scale: (1.3 + i * 0.35) * scale, stretch: 0.8 }, i < 2 ? accent : color);
+    } else {
+      stroke('slash', 0, 280, { roll: angle + 0.5, scale: 1.4 * scale }, color);
+      stroke('slash', 85, 300, { roll: angle + Math.PI - 0.5, scale: 1.55 * scale, stretch: -1 }, accent);
+      stroke('stab', 60, 260, { roll: angle + 0.75, scale: 1.7 * scale, stretch: 0.45 }, 0xffffff);
+    }
+    this.shards(pos, angle, { colors: [color, accent], reach: scale });
+  }
+
+  /** Slivers of light flying off in a fan around a direction on screen. */
+  shards(pos, angle, { colors, count = 7, reach = 1 }) {
+    const e = this.view.camera.matrixWorldInverse.elements; // its first row is the screen's right
+    for (let i = 0; i < count; i++) {
+      const a = angle + ((i + Math.random()) / count - 0.5) * 2.2, far = reach * (0.8 + Math.random() * 0.7);
+      this.play('stab', 260 + Math.random() * 160, (t) => {
+        const d = 0.25 + far * easeOutQuad(t), along = Math.cos(a) * d;
+        return { x: pos.x + e[0] * along, y: pos.y, z: pos.z + e[8] * along, up: CHEST + Math.sin(a) * d, roll: a, scale: 0.42 * (1 - 0.4 * t), alpha: 1 - t * t, t: 0.35 };
+      }, { color: colors[i % colors.length], delay: 40 });
+    }
+  }
+
+  /** A sparkle on the weapon: the blow is coming. */
+  glint(pos, { color = 0xffffff, up = 0.75 } = {}) {
+    this.play('hit', 260, (t) => ({ x: pos.x, y: pos.y, z: pos.z, up, roll: 0.4 + t * 0.8, scale: 0.5, t: 0.1 + t * 0.6, alpha: 1 - t * t }), { color });
+    this.play('twinkle', 300, (t) => ({ x: pos.x, y: pos.y, z: pos.z, up, roll: -t * 1.2, scale: 1.7, alpha: 1 - t * t }));
+  }
+
   impact(pos, { color = 0xfff0c0, scale = 1 } = {}) {
     const roll = Math.random() * TAU;
     this.play('hit', 300, () => ({ x: pos.x, y: pos.y, z: pos.z, up: CHEST, roll, scale: 0.8 * scale }), { color });
@@ -237,13 +273,21 @@ export class Effects {
     this.ripple(pos, { color });
   }
 
-  /** Fly a sprite between two ground points at chest height; resolves on arrival. `onMove(x, y, z, up, t)` follows it. */
-  projectile(name, from, to, { color, speed = 13, arc = 0, spin = 0, trail = null, scale = 1, onMove = null } = {}) {
+  /**
+   * Fly a sprite between two ground points at chest height; resolves on arrival.
+   * `comet`, a pair of colors, gives it a tail and a halo of light;
+   * `onMove(x, y, z, up, t)` follows it.
+   */
+  projectile(name, from, to, { color, speed = 13, arc = 0, spin = 0, trail = null, scale = 1, comet = null, onMove = null } = {}) {
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
     const duration = Math.max(160, (Math.hypot(dx, dz) / speed) * 1000);
     const angle = this.screenAngle(dx, dz);
     const dip = Math.sign(Math.cos(angle)) || 1;
-    const s = this.sprite(name, { color });
+    const tail = comet && this.sprite('stab', { color: comet[0] });
+    const halo = comet && this.sprite('orb', { color: comet[1] });
+    const s = this.sprite(name, { color: GLOWING.has(name) ? color : undefined });
+    const sparkle = comet ? 0.05 : 0.09; // share of the flight between two sparkles
+    const ux = dx / (Math.hypot(dx, dz) || 1), uz = dz / (Math.hypot(dx, dz) || 1);
     let last = 0;
     return new Promise((resolve) => {
       this.tween.add({
@@ -253,13 +297,17 @@ export class Effects {
           const x = from.x + dx * t, y = from.y + dy * t, z = from.z + dz * t;
           const up = CHEST + arc * 4 * t * (1 - t);
           onMove?.(x, y, z, up, t);
-          s?.set(x, y, z, { up, t: (t * 3) % 1, roll: spin ? t * spin : angle + arc * (1 - 2 * t) * dip, scale: 0.9 * scale });
-          if (trail != null && t - last > 0.09) {
+          const heading = angle + arc * (1 - 2 * t) * dip;
+          s?.set(x, y, z, { up, t: (t * 3) % 1, roll: spin ? t * spin : heading, scale: 0.9 * scale });
+          const reach = Math.min(1, t * 5); // the tail grows out of the hand
+          halo?.set(x, y, z, { up, t: (t * 5) % 1, scale: 1.5 + 0.15 * Math.sin(t * 40), alpha: 0.55 });
+          tail?.set(x - ux * 0.75 * reach, y, z - uz * 0.75 * reach, { up, t: 0.35, roll: heading, scale: 0.4 + 0.75 * reach, stretch: 0.9, alpha: 0.9 });
+          if (trail != null && t - last > sparkle) {
             last = t;
             this.play('twinkle', 260, (k) => ({ x, y, z, up, scale: 0.6 * scale * (1 - k * 0.5), alpha: 1 - k }), { color: trail });
           }
         },
-        onComplete: () => { s?.free(); resolve(); },
+        onComplete: () => { for (const part of [s, halo, tail]) part?.free(); resolve(); },
       });
     });
   }

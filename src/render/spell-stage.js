@@ -1,8 +1,9 @@
-// The stage for a damaging spell: the board darkens, pools of light follow the
-// caster, the spell and its target, and sparks stream into the caster's hands.
+// The stage for damaging spells and skills: the board darkens, pools of light follow
+// the attacker, the shot and its target, and sparks stream into the attacker's hands.
+// Skills get a lighter version of it than spells.
 //
 // The darkness is one screen-sized layer and all sparks are one instanced draw whose
-// motion runs on the GPU. Both exist only while a spell is being cast.
+// motion runs on the GPU. Both exist only while the attack lasts.
 
 import * as THREE from 'three';
 import { linear } from '../core/tween.js';
@@ -10,7 +11,6 @@ import { BILLBOARD } from './sprites/shader-chunks.js';
 import { createSpriteQuad } from './sprites/quad.js';
 import { clamp01, easeOut, lerp } from './motion.js';
 
-const DARKNESS = 0.74;
 const DIM_MS = 260;
 const RESTORE_MS = 420;
 const CHEST = 0.62;
@@ -27,26 +27,34 @@ const SHADE_VERTEX = /* glsl */ `
 
 const SHADE_FRAGMENT = /* glsl */ `
   uniform vec4 uLights[3]; // xy = screen position, z = radius, w = strength
-  uniform vec3 uColor;
+  uniform vec3 uColor;   // around the attacker and the shot
+  uniform vec3 uAccent;  // around the target
   uniform float uDark;
   uniform float uAspect;
   varying vec2 vNdc;
   void main() {
-    float lit = 0.0, glow = 0.0;
+    float lit = 0.0;
+    vec3 glow = vec3(0.0);
     for (int i = 0; i < 3; i++) {
       vec4 light = uLights[i];
       if (light.w <= 0.0) continue;
       vec2 d = (vNdc - light.xy) * vec2(uAspect, 1.2) / light.z;
       float r = dot(d, d);
       lit = max(lit, light.w * (1.0 - smoothstep(0.12, 1.0, r)));
-      glow += light.w * exp(-r * 3.2);
+      glow += (i < 2 ? uColor : uAccent) * light.w * exp(-r * 3.2);
     }
     float a = uDark * (1.0 - min(lit, 1.0));
-    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + uColor * min(glow, 1.4) * uDark * 0.24, a);
+    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + min(glow, 1.4) * uDark * 0.24, a);
   }
 `;
 
 const MOTES = 34, ARCS = 6; // plus one glowing core
+
+/** How dark the board gets and how many of the sparks appear; skills only draw motes. */
+const STAGES = {
+  spell: { darkness: 0.74, sparks: MOTES + ARCS + 1 },
+  skill: { darkness: 0.42, sparks: 14 },
+};
 
 const SPARK_VERTEX = /* glsl */ `
   attribute vec4 aSeed; // angle, two random numbers, kind: 0 = mote, 1 = arc, 2 = core
@@ -57,6 +65,7 @@ const SPARK_VERTEX = /* glsl */ `
   varying vec2 vUv;      // -1..1 across the quad
   varying vec2 vCells;   // art pixels across the quad, so the light matches the sprites
   varying vec3 vLook;    // kind, brightness, arc shape
+  varying float vAccent; // share of the accent color
   ${BILLBOARD}
   float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   void main() {
@@ -89,6 +98,7 @@ const SPARK_VERTEX = /* glsl */ `
       bright = smoothstep(0.0, 0.15, uCharge);
     }
     vLook.x = aSeed.w;
+    vAccent = aSeed.w < 1.5 ? step(0.55, fract(aSeed.z * 7.0)) : 0.0;
     vLook.y = bright;
     vCells = max(floor(size * 34.0), 2.0);
     gl_Position = billboard(uAnchor, local + vec2(0.0, uUp));
@@ -98,9 +108,11 @@ const SPARK_VERTEX = /* glsl */ `
 
 const SPARK_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
+  uniform vec3 uAccent;
   varying vec2 vUv;
   varying vec2 vCells;
   varying vec3 vLook;
+  varying float vAccent;
   float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
   void main() {
     if (vLook.y < 0.01) discard;
@@ -118,7 +130,7 @@ const SPARK_FRAGMENT = /* glsl */ `
     }
     heat *= vLook.y;
     if (heat <= 0.02) discard;
-    vec3 c = mix(uColor * min(heat * 1.9, 1.35), vec3(1.0), smoothstep(0.72, 1.15, heat) * 0.95);
+    vec3 c = mix(mix(uColor, uAccent, vAccent) * min(heat * 1.9, 1.35), vec3(1.0), smoothstep(0.72, 1.15, heat) * 0.95);
     gl_FragColor = vec4(c, min(heat, 1.0) * 0.45); // premultiplied, leaning additive
   }
 `;
@@ -129,7 +141,7 @@ export class SpellStage {
   constructor(view, tween) {
     this.view = view;
     this.tween = tween;
-    this._level = 0;
+    this._darkness = 0;
     this._fade = null;
     /** Light pools: ground position, height, radius in world units and strength. */
     this.lights = [2.1, 1.7, 1.9].map((radius) => ({ at: new THREE.Vector3(), up: CHEST, radius, strength: 0 }));
@@ -145,7 +157,7 @@ export class SpellStage {
       vertexShader: SHADE_VERTEX, fragmentShader: SHADE_FRAGMENT, depthTest: false,
       uniforms: {
         uLights: { value: this.lights.map(() => new THREE.Vector4()) },
-        uColor: { value: new THREE.Color() }, uDark: { value: 0 }, uAspect: { value: 1 },
+        uColor: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() }, uDark: { value: 0 }, uAspect: { value: 1 },
       },
     }));
     mesh.renderOrder = SHADE_ORDER;
@@ -161,12 +173,11 @@ export class SpellStage {
     geo.setIndex(quad.index);
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
-    geo.instanceCount = seeds.length / 4;
     const mesh = new THREE.Mesh(geo, layer({
       vertexShader: SPARK_VERTEX, fragmentShader: SPARK_FRAGMENT,
       uniforms: {
         uAnchor: { value: new THREE.Vector3() }, uUp: { value: CHEST }, uAge: { value: 0 }, uCharge: { value: 0 },
-        uColor: this.shade.material.uniforms.uColor,
+        uColor: this.shade.material.uniforms.uColor, uAccent: this.shade.material.uniforms.uAccent,
       },
     }));
     mesh.renderOrder = SPARK_ORDER;
@@ -194,40 +205,44 @@ export class SpellStage {
     });
   }
 
-  _dimTo(level, duration) {
+  _dimTo(darkness, duration) {
     this._fade?.cancel();
-    const from = this._level;
+    const from = this._darkness;
     this.shade.visible = true;
-    this.view.container.classList.toggle('casting', level > 0);
+    this.view.container.style.setProperty('--darkness', darkness); // bars over the units fade along
     this._fade = this.tween.add({
       duration, ease: linear,
       onUpdate: (t) => {
-        this._level = lerp(from, level, t);
-        this.shade.material.uniforms.uDark.value = this._level * DARKNESS;
+        this._darkness = lerp(from, darkness, t);
+        this.shade.material.uniforms.uDark.value = this._darkness;
       },
-      onComplete: () => { if (!level) this.shade.visible = false; },
+      onComplete: () => { if (!darkness) this.shade.visible = false; },
     });
   }
 
   /**
-   * Begin a spell. Positions are live vectors: the lights keep following them.
-   * @param {THREE.Vector3} o.hands where the power gathers, `up` above the ground
+   * Set the stage. Positions are live vectors: the lights keep following them.
+   * @param {'spell'|'skill'} o.kind
+   * @param {THREE.Vector3} o.hands where the power gathers, from the caster's feet; `up` above them
    */
-  begin({ caster, target, hands, up = CHEST, color }) {
+  begin({ kind, caster, target, hands, up = CHEST, color, accent }) {
     const [onCaster, onBolt, onTarget] = this.lights;
+    const { darkness, sparks } = STAGES[kind];
     const { uniforms } = this.sparks.material;
     onCaster.at = caster;
     onTarget.at = target;
     onCaster.strength = onBolt.strength = onTarget.strength = 0;
     uniforms.uColor.value.setHex(color, THREE.LinearSRGBColorSpace);
-    uniforms.uAnchor.value.copy(hands);
+    uniforms.uAccent.value.setHex(accent, THREE.LinearSRGBColorSpace);
     uniforms.uUp.value = up;
     uniforms.uCharge.value = 0;
-    this._dimTo(1, DIM_MS);
+    this.sparks.geometry.instanceCount = sparks;
+    this._dimTo(darkness, DIM_MS);
     return {
       /** Wind-up progress, 0..1, with the seconds it has lasted. */
       charge: (t, seconds) => {
         this.sparks.visible = true;
+        uniforms.uAnchor.value.addVectors(caster, hands);
         uniforms.uCharge.value = easeOut(t);
         uniforms.uAge.value = seconds;
         onCaster.strength = 0.55 + 0.4 * t + 0.05 * Math.sin(seconds * 31);

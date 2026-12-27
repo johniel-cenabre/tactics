@@ -1029,10 +1029,8 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   display: none;
 }
 #unit-tags {
+  opacity: calc(1 - var(--darkness, 0) * 0.95);
   transition: opacity 0.25s;
-}
-.casting #unit-tags {
-  opacity: 0.3;
 }
 .unit-tag {
   position: absolute;

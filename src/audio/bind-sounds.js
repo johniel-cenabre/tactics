@@ -13,6 +13,8 @@ export function bindSounds(bus, state, sounds) {
   });
   bus.on('unitSkill', ({ unit, skill }) => { attacker = unit; sounds.play(skillLook(skill).charged ? 'charge' : 'spell'); });
   bus.on('spellReleased', () => sounds.play('spell'));
+  bus.on('blowReleased', () => sounds.play('swing'));
+  bus.on('shotReleased', () => sounds.play('shot'));
   bus.on('floatingText', ({ kind }) => {
     if (kind === 'damage') sounds.play((attackLook(attacker?.class)?.weight ?? 1) > 1.15 ? 'heavyHit' : 'hit');
     else sounds.play(TEXT_SOUNDS[kind]);

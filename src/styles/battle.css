@@ -124,9 +124,8 @@
 /* --- tags over units --- */
 #unit-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 #unit-tags[hidden] { display: none; }
-/* Bars step back while a spell darkens the board. */
-#unit-tags { transition: opacity 0.25s; }
-.casting #unit-tags { opacity: 0.3; }
+/* Bars step back while a spell or skill darkens the board. */
+#unit-tags { opacity: calc(1 - var(--darkness, 0) * 0.95); transition: opacity 0.25s; }
 .unit-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; will-change: transform; transform-origin: 50% 100%; }
 .unit-tag-badge { position: relative; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; margin-right: -5px; background: var(--navy); border: 1.5px solid #9dbbff; border-radius: 50%; }
 .unit-tag.player-2 .unit-tag-badge { border-color: #ff9a90; border-radius: 3px; transform: rotate(45deg) scale(0.86); }

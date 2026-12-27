@@ -10,6 +10,7 @@ import { attackLook, skillLook } from '../data/battle-fx.js';
 import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
 import { Auras } from './auras.js';
 import { SpellStage } from './spell-stage.js';
+import { WIND_UPS } from './wind-ups.js';
 import { sharedUniforms } from './sprites/shared-uniforms.js';
 import { lerp, easeOut, easeIn, arc, spring, phase, clamp01 } from './motion.js';
 
@@ -25,7 +26,8 @@ const REWIND_MS = 115; // between strikes of a multi-hit attack
 const SHOT_MS = { slash: 460, thrust: 460, shoot: 660, spellcast: 560 };
 const CAST_MS = 680;
 const CHARGE_MS = 1050;    // wind-up of a damaging spell, power gathering all the while
-const SKIP_PACE = 4;       // playback faster than this leaves the slow spell staging out
+const WIND_UP_MS = 520;    // wind-up of any other damage skill
+const SKIP_PACE = 4;       // playback faster than this leaves the slow staging out
 const DRAW_PACE = 0.75;     // share of its natural time a shot or spell takes to wind up
 const FLINCH_MS = 460;
 const DODGE_MS = 340;
@@ -389,18 +391,21 @@ export class UnitRenderer {
     fig.lift = 0;
   }
 
-  _strikeFx(style, color, target, aim, i, weight) {
+  /** @param {number|null} accent second color of a skill's light; basic attacks have none */
+  _strikeFx({ style, color, accent, weight }, target, aim, i) {
     const at = this._posOf(target);
     const mirrored = i % 2 === 1;
-    if (style === 'claw') this.fx.slash(at, aim.dx, aim.dz, { color, claw: true, mirrored, scale: 1.2 });
+    const skilled = accent != null;
+    if (skilled) this.fx.lightBlow(style, at, aim.dx, aim.dz, { color, accent, scale: 0.85 + 0.15 * weight });
+    else if (style === 'claw') this.fx.slash(at, aim.dx, aim.dz, { color, claw: true, mirrored, scale: 1.2 });
     else if (style === 'stab') {
       // The thrust streaks from the spear point into the target.
       const back = Math.min(0.35, aim.dist * 0.2);
       this.fx.stab(new THREE.Vector3(at.x - aim.dx * back, at.y, at.z - aim.dz * back), aim.dx, aim.dz, { color });
     } else if (style === 'slash') this.fx.slash(at, aim.dx, aim.dz, { color, mirrored, scale: 1.1 * weight });
     this.fx.impact(at, { color, scale: (style === 'blow' ? 1.35 : 1) * weight });
-    if (style === 'blow' || weight > 1.2) this.fx.ripple(at, { color, scale: weight });
-    this.view.shake(0.045 * weight ** 2);
+    if (skilled || style === 'blow' || weight > 1.2) this.fx.ripple(at, { color: accent ?? color, scale: weight });
+    this.view.shake((skilled ? 0.065 : 0.045) * weight ** 2);
   }
 
   /** Report a hit to the sim with its direction known to the victim's reaction. */
@@ -413,9 +418,10 @@ export class UnitRenderer {
   /**
    * Close-range attack: crouch, leap in with the weapon drawn back, whip through the
    * target, freeze for a beat on impact, follow through and hop home. Fighters with
-   * reach plant their feet and lunge a short step instead.
+   * reach plant their feet and lunge a short step instead. A `windUp` replaces the
+   * crouch with a longer one, on the given stage.
    */
-  async _melee(fig, target, { style, color, weight = 1, range = 1, strikes = 1, onStrike }) {
+  async _melee(fig, target, { style, color, accent = null, weight = 1, range = 1, strikes = 1, windUp = null, stage = null, onStrike }) {
     const role = 'strike';
     const strikeAt = STRIKE_AT[fig.animFor(role)] ?? 0.5;
     const start = fig.position.clone();
@@ -425,18 +431,25 @@ export class UnitRenderer {
     const step = Math.max(0, aim.dist - STRIKE_DISTANCE[reaching ? 2 : 1]);
     const near = start.clone().addScaledVector(dir, step);
     const back = start.clone().addScaledVector(dir, reaching ? -0.14 : -0.24);
+    const drawn = windUp ? 0.7 : 0.35, coiled = windUp ? -0.5 : -0.3;
 
-    await this._run(CROUCH_MS * weight, (t) => {
-      const e = easeOut(t);
-      fig.position.lerpVectors(start, back, e);
-      fig.pose(role, strikeAt * 0.35 * t);
-      fig.lean = -0.3 * e;
-      fig.stretch(1 + 0.1 * e, 1 - 0.15 * e);
-    });
+    if (windUp) {
+      await this._coil(fig, windUp, { role, reach: strikeAt * drawn, aim, color, accent, stage });
+      this._release(fig, stage, 'blowReleased');
+      back.copy(fig.position);
+    } else {
+      await this._run(CROUCH_MS * weight, (t) => {
+        const e = easeOut(t);
+        fig.position.lerpVectors(start, back, e);
+        fig.pose(role, strikeAt * drawn * t);
+        fig.lean = coiled * e;
+        fig.stretch(1 + 0.1 * e, 1 - 0.15 * e);
+      });
+    }
     const height = reaching ? 0.05 : 0.2 + step * 0.16;
     await this._leap(fig, back, near, (LEAP_MS + step * 55) * (reaching ? 0.7 : 1) * weight, height, (t) => {
-      fig.pose(role, strikeAt * lerp(0.35, 0.85, t));
-      fig.lean = lerp(-0.3, -0.5, easeOut(t));
+      fig.pose(role, strikeAt * lerp(drawn, 0.85, t));
+      fig.lean = lerp(coiled, -0.5, easeOut(t));
       fig.stretch(lerp(1.1, 0.95, t), lerp(0.85, 1.1, easeOut(t)));
     }, color);
 
@@ -449,9 +462,10 @@ export class UnitRenderer {
         });
       }
       await this._whip(fig, role, strikeAt, weight, reaching);
-      this._strikeFx(style, color, target, aim, i, weight);
+      stage?.land();
+      this._strikeFx({ style, color, accent, weight }, target, aim, i);
       this._land(aim, weight, () => onStrike?.(i));
-      await this._followThrough(fig, role, strikeAt, weight, i < strikes - 1 ? 0.45 : 1);
+      await this._followThrough(fig, role, strikeAt, weight * (stage ? 1.25 : 1), i < strikes - 1 ? 0.45 : 1);
     }
 
     await this._leap(fig, near, start, RETREAT_MS * (reaching ? 0.7 : 1), reaching ? 0.04 : 0.17, (t) => {
@@ -493,37 +507,75 @@ export class UnitRenderer {
     });
   }
 
+  /**
+   * Wind up for a damage skill (see wind-ups.js): the fighter moves about, coils, and
+   * a glint on the weapon announces the blow. Leaves the figure where the coil ends.
+   * @param {number} o.reach progress of the attack art at full draw
+   */
+  async _coil(fig, windUp, { role, reach, aim, color, accent, stage }) {
+    const start = fig.position.clone(), yaw = fig.facingYaw, { at, glint } = WIND_UPS[windUp];
+    let images = 0, glinted = false;
+    this.fx.dust(start, 0.9);
+    await this._run(WIND_UP_MS, (t) => {
+      const p = at(t);
+      fig.position.set(start.x + aim.dx * p.step - aim.dz * p.side, start.y, start.z + aim.dz * p.step + aim.dx * p.side);
+      fig.setFacing(yaw + p.turn * Math.PI * 2);
+      fig.pose(role, reach * p.draw);
+      fig.lift = p.lift;
+      fig.lean = p.lean;
+      fig.sway = p.sway;
+      fig.stretch(p.wide, p.tall);
+      this._shiver(fig, 0.02 * phase(t, 0.8, 0.9), t);
+      stage.charge(t, (t * WIND_UP_MS) / 1000);
+      if (t > (images + 1) * 0.2 && images < 3) { images++; this._afterimage(fig, color, 0.35); }
+      if (t > 0.78 && !glinted) {
+        glinted = true;
+        this.fx.glint(this._scratch.set(aim.dx * glint, 0, aim.dz * glint).add(fig.position).clone(), { color: accent });
+      }
+    });
+    fig.setFacing(yaw);
+  }
+
   /** Float and tremble a little while the power builds. */
   _strain(fig, t, height) {
     const held = phase(t, 0, 0.35) * (1 - easeIn(phase(t, 0.88, 1)));
     fig.lift = held * (height + 0.05 * Math.sin(t * 9));
-    const shiver = 0.018 * held * t;
-    fig.nudge(shiver * Math.sin(t * 190), shiver * Math.cos(t * 230));
+    this._shiver(fig, 0.018 * held * t, t);
+  }
+
+  _shiver(fig, amount, t) {
+    fig.nudge(amount * Math.sin(t * 190), amount * Math.cos(t * 230));
   }
 
   /** Draw, release a projectile on the strike frame, recoil; resolves when it lands. */
   async _shoot(fig, target, look, role, duration, onHit, stage = null) {
     const aim = this._aim(fig, target);
-    const from = fig.position.clone();
-    from.x += aim.dx * 0.35;
-    from.z += aim.dz * 0.35;
+    const start = fig.position.clone();
+    const { color: light, accent } = look;
+    const skilled = !!stage && !!look.windUp;
     const anim = fig.animFor(role);
     const strikeAt = STRIKE_AT[anim] ?? 0.5;
     // Bows kick back on release; throws, spells and puffs drive forward.
     const kick = anim === 'shoot' && !look.drive ? -0.42 : 0.55;
     const draw = look.arc || anim !== 'shoot' ? -0.45 : -0.2; // lobbed weapons wind up further
 
-    await this._windUp(duration * strikeAt * DRAW_PACE, stage, (t, elapsed) => {
+    if (skilled) await this._coil(fig, look.windUp, { role, reach: strikeAt, aim, color: light, accent, stage });
+    else await this._windUp(duration * strikeAt * DRAW_PACE, stage, (t, elapsed) => {
       fig.pose(role, strikeAt * t);
       const e = easeOut(t), snap = kick > 0 ? easeIn(phase(t, 0.82, 1)) : 0;
       fig.lean = lerp(draw * e, kick, snap);
       fig.stretch(1 - 0.04 * e + 0.1 * snap, 1 + 0.06 * e - 0.14 * snap);
       if (stage) this._strain(fig, elapsed, 0.14);
     });
-    if (stage) this._release(fig, stage);
-    const flight = this.fx.projectile(look.projectile || 'orb', from, aim.to, { ...look, scale: stage ? 1.6 : 1, onMove: stage?.fly });
+    if (stage) this._release(fig, stage, skilled ? 'shotReleased' : 'spellReleased');
+    const stand = fig.position.clone();
+    const from = this._scratch.set(aim.dx * 0.35, 0, aim.dz * 0.35).add(stand).clone();
+    const flight = this.fx.projectile(look.projectile || 'orb', from, aim.to, {
+      ...look, scale: skilled ? 1.25 : stage ? 1.6 : 1, comet: skilled ? [light, accent] : null, onMove: stage?.fly,
+    });
     if (kick < 0) this.fx.dust(fig.position, 0.8);
     const recoil = this._run(duration * (1 - strikeAt) + 120, (t) => {
+      fig.position.lerpVectors(stand, start, easeOut(t));
       fig.pose(role, lerp(strikeAt, 1, t));
       const s = spring(t, 1.1, 3.2);
       fig.lean = kick * s;
@@ -532,11 +584,14 @@ export class UnitRenderer {
     });
     await flight;
     stage?.land();
-    const color = look.burst ?? look.color ?? look.trail ?? 0xfff0c0;
+    const color = look.burst ?? light ?? look.trail ?? 0xfff0c0;
     this.fx.impact(aim.to, { color, scale: stage ? 1.5 : 1 });
-    if (stage) {
-      this.fx.ripple(aim.to, { color, scale: 1.4 });
-      this.fx.burst(aim.to, { color, count: 8, spread: 1 });
+    if (skilled) {
+      this.fx.lightBlow(look.style ?? 'stab', this._posOf(target), aim.dx, aim.dz, { color, accent });
+      this.fx.ripple(aim.to, { color: accent, scale: 1.2 });
+    } else if (stage) {
+      this.fx.ripple(aim.to, { color: accent, scale: 1.4 });
+      for (const c of [light, accent]) this.fx.burst(aim.to, { color: c, count: 5, spread: 1 });
     }
     if (look.burst != null) {
       this.fx.burst(aim.to, { color, count: 7, sprite: 'bubble' });
@@ -581,23 +636,22 @@ export class UnitRenderer {
     this._release(fig, stage);
   }
 
-  _release(fig, stage) {
+  _release(fig, stage, event = 'spellReleased') {
     fig.lift = 0;
     fig.nudge(0, 0);
     stage.release();
-    this.bus.emit('spellReleased', {});
+    this.bus.emit(event, {});
   }
 
-  /** Darken the board around a damaging spell; null while turns are being skipped. */
+  /** Darken the board around a damaging spell or skill; null while turns are being skipped. */
   _stageFor(fig, target, look) {
     if (this.tween.timeScale > SKIP_PACE) return null;
     const aim = this._aim(fig, target);
     const overhead = look.kind === 'holy';
-    const hands = fig.position.clone();
-    if (!overhead) hands.add(this._scratch.set(aim.dx * 0.35, 0, aim.dz * 0.35));
+    const reach = overhead ? 0 : 0.35, hands = new THREE.Vector3(aim.dx * reach, 0, aim.dz * reach);
     return this.spells.begin({
-      caster: fig.position, target: this._posOf(target), hands, up: overhead ? 1.5 : 0.7,
-      color: look.color ?? look.burst ?? 0xffe08a,
+      kind: look.charged ? 'spell' : 'skill', caster: fig.position, target: this._posOf(target), hands, up: overhead ? 1.5 : 0.7,
+      color: look.color, accent: look.accent,
     });
   }
 
@@ -667,10 +721,10 @@ export class UnitRenderer {
       onHit?.();
       return;
     }
-    const look = skillLook(skill);
+    const look = skillLook(skill, unit.class);
     const basic = attackLook(unit.class);
     const onSelf = !target || (target.x === unit.x && target.y === unit.y);
-    const stage = look.charged && !onSelf ? this._stageFor(fig, target, look) : null;
+    const stage = (look.charged || look.windUp) && !onSelf ? this._stageFor(fig, target, look) : null;
     try {
       await this._perform(fig, () => this._playSkill(fig, unit, target, { skill, look, basic, onSelf, stage, onHit }));
     } finally {
@@ -680,20 +734,19 @@ export class UnitRenderer {
 
   async _playSkill(fig, unit, target, { skill, look, basic, onSelf, stage, onHit }) {
     if (look.kind === 'strike' && !onSelf) {
-      if (stage) {
-        await this._gather(fig, stage);
-      } else this.fx.rise(fig.position, { color: look.color, count: 6, duration: 320 });
+      const windUp = stage && look.windUp;
+      if (stage && !windUp) await this._gather(fig, stage);
+      else this.fx.rise(fig.position, { color: look.color, count: 6, duration: windUp ? WIND_UP_MS : 320 });
       await this._melee(fig, target, {
-        style: look.style || basic.style || 'slash', color: look.color, weight: basic.weight * 1.15,
-        range: Math.min(2, unit.range ?? 1), onStrike: () => { stage?.land(); onHit?.(); },
+        style: look.style || basic.style || 'slash', color: look.color, accent: stage ? look.accent : null, weight: basic.weight * 1.15,
+        range: Math.min(2, unit.range ?? 1), windUp, stage, onStrike: () => onHit?.(),
       });
       return;
     }
-    const glow = look.color ?? look.trail ?? look.burst ?? 0xffe08a;
-    this.fx.sigil(fig.position.clone(), (stage ? CHARGE_MS : CAST_MS) + 200, glow);
+    if (!look.windUp) this.fx.sigil(fig.position.clone(), (stage ? CHARGE_MS : CAST_MS) + 200, look.color);
     if (look.kind === 'bolt' && !onSelf) {
       const role = look.role || 'cast';
-      await this._shoot(fig, target, { trail: look.color, ...look }, role, look.role ? SHOT_MS[fig.animFor(role)] : CAST_MS, onHit, stage);
+      await this._shoot(fig, target, look, role, look.role ? SHOT_MS[fig.animFor(role)] : CAST_MS, onHit, stage);
       return;
     }
     if (!onSelf) this._aim(fig, target);
@@ -703,7 +756,7 @@ export class UnitRenderer {
         const at = this._posOf(r);
         if (look.kind === 'holy') this.fx.pillar(at, { color: look.color });
         else this.fx.ripple(at, { color: look.color, scale: 1.2 });
-        this.fx.rise(at, { color: look.color, count: 9 });
+        this.fx.rise(at, { color: stage ? look.accent : look.color, count: 9 });
       }
       onHit?.();
     }, stage);
