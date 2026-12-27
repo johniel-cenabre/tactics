@@ -29,7 +29,7 @@ describe('combat', () => {
   });
 
   it('doubleAttack yields two strikes', () => {
-    const a = unit({ tempBuff: { doubleAttack: true } });
+    const a = unit({ tempBuffs: [{ doubleAttack: true }] });
     const b = unit({ id: 2, player: 2 });
     expect(computeStrikes(a, b, new Rng(3)).length).toBe(2);
   });

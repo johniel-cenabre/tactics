@@ -6,7 +6,7 @@ import { AI_WEIGHTS as W } from '../data/ai-config.js';
 import { hasLineOfSight, getReachable, isWalkable } from '../world/grid.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 import { strongestHit, usableSkills } from './forecast.js';
-import { livingAllies, livingEnemies, manhattan, turnsLeft, unitAgiMoves } from './helpers.js';
+import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft, unitAgiMoves } from './helpers.js';
 
 const FAR = 99; // turns of walking when there is no way through
 const fields = new WeakMap(); // world → Map(goal key → distances)
@@ -70,6 +70,7 @@ export class PositionScorer {
     this.state = state;
     this.unit = unit;
     this.aims = aims;
+    this.caution = playsSafe(state) ? aims.caution : 0;
     this.enemies = livingEnemies(state, unit);
     this.allies = livingAllies(state, unit);
     this.moves = Math.max(1, unitAgiMoves(unit));
@@ -123,7 +124,7 @@ export class PositionScorer {
     const risk = Math.min(1, Math.max(0, (expected / hp - 0.6) / 0.8));
     const outnumbered = Math.max(0, attackers - 1 - entry.backers);
     const cost = Math.min(expected, hp) * W.threat + risk * W.death + outnumbered * W.outnumbered;
-    return { expected, cost: cost * this.aims.caution };
+    return { expected, cost: cost * this.caution };
   }
 
   value(tile, fallen = null, healed = 0) {

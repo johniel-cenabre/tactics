@@ -9,6 +9,7 @@ import {
 import { getEffectiveStat, facingToward } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
 import { directionalMultiplier } from '../sim/combat.js';
+import { strikesTwice } from '../sim/temp-effects.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 
 export const LOW_HP_THRESHOLD = 0.25;
@@ -21,14 +22,14 @@ export const RELIABLE_HIT_CHANCE = 0.8;
 export const DAMAGE_KEYS = new Set([
   'arcaneBolt', 'feast', 'pierce', 'snipe', 'berserk', 'drain', 'shuriken', 'chokuto',
   'bite', 'execute', 'judgement', 'exorcise', 'ambush', 'powerShot', 'concoct',
-  'bloodSuck', 'gnaw', 'malediction', 'skewer',
+  'bloodSuck', 'gnaw', 'malediction',
 ]);
 export const HEAL_KEYS = new Set(['chakra', 'sacrifice']);
 export const BUFF_KEYS = new Set([
   'brave', 'focus', 'bloodlust', 'iaido', 'howl', 'mantra', 'sanctuary', 'windWalk',
   'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'vodoo',
 ]);
-export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect']);
+export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'skewer']);
 export const PERMANENT_DEBUFF_KEYS = new Set([
   'dominate', 'manaDrain', 'weaken', 'cripple', 'hex', 'blind', 'raid',
 ]);
@@ -40,6 +41,11 @@ export function manhattan(ax, ay, bx, by) {
 
 export function turnsLeft(state) {
   return state.settings.maxTurns - state.turnCount;
+}
+
+/** Units look after themselves until the match is halfway, and then go all in. */
+export function playsSafe(state) {
+  return state.turnCount < state.settings.maxTurns / 2;
 }
 
 export function hpRatio(unit) {
@@ -128,7 +134,7 @@ export function attackMultiplierFrom(gx, gy, target) {
 /** Optimistic max basic-attack damage (assumes hits; counts double attack + flanking). */
 export function maxBasicAttackDamage(attacker, target) {
   let dmg = estimateBasicDamage(attacker, target);
-  if (attacker.tempBuff?.doubleAttack === true) dmg *= 2;
+  if (strikesTwice(attacker)) dmg *= 2;
   return dmg * directionalMultiplier(attacker, target);
 }
 
@@ -167,6 +173,14 @@ export function buildEnemiesInRangeByTile(world, reachableTiles, enemies, range)
     map.set(k, getEnemiesInRangeFrom(world, t.gx, t.gy, enemies, range));
   }
   return map;
+}
+
+/** Could the unit strike an enemy on its next turn, walking from where it stands? */
+export function canReachEnemy(state, unit, options) {
+  const enemies = livingEnemies(state, unit);
+  const range = effectiveRange(state, unit, options);
+  return [{ gx: unit.x, gy: unit.y }, ...getReachableTiles(state, unit)]
+    .some((t) => getEnemiesInRangeFrom(state.world, t.gx, t.gy, enemies, range).length > 0);
 }
 
 export function farthestReachableOnPath(path, reachableKeys, world) {
@@ -530,13 +544,11 @@ export function centerAndBaseTiles(state, unit, occupied) {
   const { world } = state;
   const centerTiles = getCenterTiles(world);
   const enemyBaseTiles = getEnemyBaseTiles(world, unit.player);
-  const centerKeys = new Set(centerTiles.map((c) => state.tileKey(c.gx, c.gy)));
   const unoccupiedCenter = centerTiles.filter((t) => !occupied.has(state.tileKey(t.gx, t.gy)));
   const unoccupiedBase = enemyBaseTiles.filter((t) => !occupied.has(state.tileKey(t.gx, t.gy)));
   return {
     centerTiles,
     enemyBaseTiles,
-    centerKeys,
     centerTargets: unoccupiedCenter.length ? unoccupiedCenter : centerTiles,
     baseTargets: unoccupiedBase.length ? unoccupiedBase : enemyBaseTiles,
   };

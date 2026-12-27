@@ -131,7 +131,7 @@ export const damageEffects = {
     if (!t) return;
     const d = Math.max(1, Math.ceil((getEff(u, 'int') * 0.4 + getEff(u, 'luk') * 0.3) - (getEff(t, 'int') * 0.3 + getEff(t, 'luk') * 0.2)));
     const dVal = Math.max(1, Math.ceil(d * 0.3));
-    t.tempDebuff = { luk: dVal, int: dVal, str: dVal, vit: dVal, agi: dVal, dex: dVal, duration: 3 };
+    ctx.debuff(t, { luk: dVal, int: dVal, str: dVal, vit: dVal, agi: dVal, dex: dVal }, 3);
     ctx.damage(t, d, { spell: true });
     ctx.statText(t.x, t.y, `-${dVal} ALL STATS`, false);
   },
@@ -140,7 +140,7 @@ export const damageEffects = {
     const { u, t, getEff } = ctx;
     if (!t) return;
     const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.8 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
-    t.tempDebuff = { agi: d, duration: 3 };
+    ctx.debuff(t, { agi: d }, 3);
     ctx.statText(t.x, t.y, `-${d} AGI`, false);
   },
 };

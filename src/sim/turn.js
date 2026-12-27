@@ -3,13 +3,12 @@
 // checks. Emits events; the controller sequences animations around them.
 
 import { getEffectiveStat } from './unit.js';
+import { countDownEffects, effectTotal } from './temp-effects.js';
 import { TileType } from '../world/tile-types.js';
 import { getCenterTiles } from '../world/worldgen.js';
 import { buildInitiativeOrder, handleUnitDeath } from './summon.js';
 import { recordGameOver } from './records.js';
 import { evaluateStory } from './story.js';
-
-const TEMP_DEBUFF_DAMAGERS = ['poison'];
 
 export function levelUpUnit(ctx, unit) {
   if (unit.level >= 3) return;
@@ -39,14 +38,7 @@ export function endTurn(ctx) {
   if (n === 0) return;
 
   const currentUnit = state.getActiveUnit();
-  if (currentUnit && currentUnit.tempDebuff) {
-    currentUnit.tempDebuff.duration--;
-    if (currentUnit.tempDebuff.duration <= 0) currentUnit.tempDebuff = undefined;
-  }
-  if (currentUnit && currentUnit.tempBuff) {
-    currentUnit.tempBuff.duration--;
-    if (currentUnit.tempBuff.duration <= 0) currentUnit.tempBuff = undefined;
-  }
+  if (currentUnit) countDownEffects(currentUnit);
   if (currentUnit && currentUnit.hp > 0) {
     const regen = Math.ceil(getEffectiveStat(currentUnit, 'int') * 0.15);
     currentUnit.mp = Math.min(currentUnit.maxMp, currentUnit.mp + regen);
@@ -83,12 +75,10 @@ export function endTurn(ctx) {
   for (let s2 = 0; s2 < n; s2++) {
     const cur = state.getActiveUnit();
     if (!cur || cur.hp <= 0) break;
-    const tempDebuffs = cur.tempDebuff || {};
-    const name = TEMP_DEBUFF_DAMAGERS.find((k) => !isNaN(tempDebuffs[k]));
-    const value = tempDebuffs[name] || 0;
+    const value = effectTotal(cur.tempDebuffs, 'poison');
     if (value <= 0) break;
     cur.hp = Math.max(0, cur.hp - value);
-    ctx.emit('floatingText', { gx: cur.x, gy: cur.y, text: String(value), kind: name });
+    ctx.emit('floatingText', { gx: cur.x, gy: cur.y, text: String(value), kind: 'poison' });
     ctx.emit('unitStatsChanged', { unit: cur });
     if (cur.hp <= 0) {
       handleUnitDeath(ctx, cur, null);
@@ -109,8 +99,7 @@ export function endTurn(ctx) {
   // Start-of-turn auto-heal buff.
   const starting = state.getActiveUnit();
   if (starting && starting.hp > 0) {
-    const buff = starting.tempBuff;
-    const healAmt = buff && buff.heal != null && !isNaN(buff.heal) ? Number(buff.heal) : 0;
+    const healAmt = effectTotal(starting.tempBuffs, 'heal');
     if (healAmt > 0) {
       const before = starting.hp;
       starting.hp = Math.min(starting.maxHp, starting.hp + healAmt);

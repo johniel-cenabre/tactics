@@ -3,9 +3,12 @@
 // the renderer owns the gem/glow meshes via events.
 
 import { TileType } from '../world/tile-types.js';
+import { addBuff } from './temp-effects.js';
 
 export const POWERUP_TYPES = ['red', 'yellow', 'purple', 'blue', 'green'];
 export const POWERUP_COLORS = { red: 0xe53935, yellow: 0xfdd835, purple: 0x8e24aa, blue: 0x1e88e5, green: 0x43a047 };
+/** What each gem adds for two turns. The green one heals instead. */
+const GEM_BUFFS = { red: { str: 4 }, yellow: { agi: 4 }, purple: { int: 4 }, blue: { dex: 4 } };
 
 export function getValidPowerupSpawnTiles(state) {
   const { world } = state;
@@ -44,13 +47,10 @@ export function tryCollectPowerup(ctx, unit) {
     unit.hp = Math.min(unit.maxHp, unit.hp + 6);
     ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: '+6 HP', kind: 'buff' });
   } else {
-    const duration = 3;
-    let label = '';
-    if (pu.type === 'red') { unit.tempBuff = { str: 4, duration }; label = 'STR'; }
-    else if (pu.type === 'yellow') { unit.tempBuff = { agi: 4, duration }; label = 'AGI'; }
-    else if (pu.type === 'purple') { unit.tempBuff = { int: 4, duration }; label = 'INT'; }
-    else if (pu.type === 'blue') { unit.tempBuff = { dex: 4, duration }; label = 'DEX'; }
-    ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: `+4 ${label}`, kind: 'buff' });
+    const stats = GEM_BUFFS[pu.type];
+    addBuff(unit, { ...stats, effectKey: `${pu.type}Gem`, duration: 3 });
+    const [[stat, amount]] = Object.entries(stats);
+    ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: `+${amount} ${stat.toUpperCase()}`, kind: 'buff' });
   }
   ctx.emit('unitStatsChanged', { unit });
   ctx.emit('buffAnimation', { unit });

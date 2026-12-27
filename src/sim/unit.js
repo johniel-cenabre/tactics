@@ -5,6 +5,7 @@
 import { CLASSES } from '../data/classes.js';
 import { CLASS_LOOK } from '../data/class-look.js';
 import { getSkillEffectDisplayTitle } from '../data/skills.js';
+import { effectTotal } from './temp-effects.js';
 
 /** Team-default facing as a grid vector: P1 (bottom) looks up, P2 (top) looks down. */
 export function defaultFacing(player) {
@@ -45,24 +46,21 @@ export function createUnit({ id, player, classKey, x, y, level = 1, tag = null }
     luk: template.luk,
     int: template.int,
     range: template.range,
-    // runtime-only fields added lazily: tempBuff, tempDebuff, summonedBy,
+    // runtime-only fields added lazily: tempBuffs, tempDebuffs, summonedBy,
     // summonedSkills, isReanimated, deathOrder
   };
 }
 
+/** Base stat plus every buff, less every debuff; never below zero. */
 export function getEffectiveStat(unit, key) {
-  const base = unit[key] != null ? unit[key] : 0;
-  const buff = unit.tempBuff && unit.tempBuff[key] != null ? unit.tempBuff[key] : 0;
-  const debuff = unit.tempDebuff && unit.tempDebuff[key] != null ? unit.tempDebuff[key] : 0;
-  return base + buff - debuff;
+  return Math.max(0, (unit[key] ?? 0) + effectTotal(unit.tempBuffs, key) - effectTotal(unit.tempDebuffs, key));
 }
 
 /** HTML snippet showing base plus buff/debuff deltas (for UI stat rows). */
 export function formatStatWithBuffs(unit, key) {
-  const base = unit[key] != null ? unit[key] : 0;
-  const buff = unit.tempBuff && unit.tempBuff[key] != null ? unit.tempBuff[key] : 0;
-  const debuff = unit.tempDebuff && unit.tempDebuff[key] != null ? unit.tempDebuff[key] : 0;
-  let html = String(base);
+  const buff = effectTotal(unit.tempBuffs, key);
+  const debuff = effectTotal(unit.tempDebuffs, key);
+  let html = String(unit[key] ?? 0);
   if (buff > 0) html += ` <span class="stat-val-buff">+${buff}</span>`;
   if (debuff > 0) html += ` <span class="stat-val-debuff">-${debuff}</span>`;
   return html;
@@ -74,52 +72,20 @@ export function isLowHp(unit) {
 
 const STAT_KEYS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
 
-/** UI-facing buff/debuff entries derived from tempBuff / tempDebuff. */
+/** UI-facing buff/debuff entries, one per effect the unit carries. */
 export function unitStatusEffects(unit) {
-  if (!unit) return { buffs: [], debuffs: [] };
-  return {
-    buffs: parseStatusEntries(unit.tempBuff, 'buff'),
-    debuffs: parseStatusEntries(unit.tempDebuff, 'debuff'),
-  };
+  return { buffs: statusEntries(unit?.tempBuffs), debuffs: statusEntries(unit?.tempDebuffs) };
 }
 
-function parseStatusEntries(source, kind) {
-  if (!source || typeof source !== 'object') return [];
-  const entries = [];
-
-  if (source.effectKey) {
-    const name = getSkillEffectDisplayTitle(source.effectKey);
-    const detail = statusEffectDetail(source, kind);
-    entries.push({ name, detail });
-    return entries;
-  }
-
-  if (kind === 'debuff' && typeof source.poison === 'number' && source.poison > 0) {
-    entries.push({ name: 'Poison', detail: `${source.poison} dmg/turn` });
-  }
-  if (typeof source.heal === 'number' && source.heal > 0) {
-    entries.push({
-      name: kind === 'buff' ? 'Regen' : 'Regen',
-      detail: `${source.heal} HP/turn`,
-    });
-  }
-  if (kind === 'buff' && source.doubleAttack === true) {
-    entries.push({ name: 'Double Attack', detail: '' });
-  }
-  if (kind === 'buff' && source.vodoo != null) {
-    entries.push({ name: 'Vodoo', detail: '' });
-  }
-
-  return entries;
+function statusEntries(effects = []) {
+  return effects
+    .filter((e) => e.effectKey)
+    .map((e) => ({ name: getSkillEffectDisplayTitle(e.effectKey), detail: statusDetail(e) }));
 }
 
-function statusEffectDetail(source, kind) {
-  if (kind === 'debuff' && typeof source.poison === 'number' && source.poison > 0) {
-    return `${source.poison} dmg/turn`;
-  }
-  if (typeof source.heal === 'number' && source.heal > 0) {
-    return `${source.heal} HP/turn`;
-  }
+function statusDetail({ poison, heal }) {
+  if (poison > 0) return `${poison} dmg/turn`;
+  if (heal > 0) return `${heal} HP/turn`;
   return '';
 }
 
@@ -141,8 +107,8 @@ export function unitSummary(unit) {
     maxMp: unit.maxMp,
     range: unit.range,
     lowHp: isLowHp(unit),
-    poison: unit.tempDebuff && unit.tempDebuff.poison ? unit.tempDebuff.poison : 0,
-    autoHeal: unit.tempBuff && unit.tempBuff.heal ? unit.tempBuff.heal : 0,
+    poison: effectTotal(unit.tempDebuffs, 'poison'),
+    autoHeal: effectTotal(unit.tempBuffs, 'heal'),
     buffs,
     debuffs,
     statsHtml: stats,

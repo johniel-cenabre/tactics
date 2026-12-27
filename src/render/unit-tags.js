@@ -74,8 +74,8 @@ export class UnitTags {
     tag.loss.style.transform = share;
     tag.badge.textContent = unit.level;
     tag.el.classList.toggle('low', unit.hp > 0 && unit.hp <= unit.maxHp * 0.25);
-    tag.el.classList.toggle('blessed', !!unit.tempBuff);
-    tag.el.classList.toggle('cursed', !!unit.tempDebuff);
+    tag.el.classList.toggle('blessed', !!unit.tempBuffs?.length);
+    tag.el.classList.toggle('cursed', !!unit.tempDebuffs?.length);
   }
 
   /** Runs once per rendered frame. */

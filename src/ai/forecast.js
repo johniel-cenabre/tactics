@@ -4,6 +4,7 @@
 import { getEffectHandler } from '../sim/effects/index.js';
 import { getEffectiveStat } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
+import { addBuff, addDebuff, strikesTwice } from '../sim/temp-effects.js';
 import { estimateBasicDamage, estimateHitChance } from './helpers.js';
 
 /** Rough HP value of one point of a stat over one round of fighting. */
@@ -23,29 +24,37 @@ const STATS = Object.keys(STAT_WORTH);
  * @property {number} selfHeal HP restored to the acting unit
  * @property {number} selfCost HP the acting unit pays
  * @property {number} status   HP value of every buff, debuff and stolen stat
+ * @property {Array}  effects  temporary effects it leaves: { on: unit, kind: 'buff'|'debuff', stats }
  */
 
 export function forecastAttack(unit, target) {
-  const strikes = unit.tempBuff?.doubleAttack === true ? 2 : 1;
+  const strikes = strikesTwice(unit) ? 2 : 1;
   return {
     damage: estimateBasicDamage(unit, target) * strikes,
     chance: estimateHitChance(unit, target),
-    heal: 0, selfHeal: 0, selfCost: 0, status: 0,
+    heal: 0, selfHeal: 0, selfCost: 0, status: 0, effects: [],
   };
 }
 
 /** @param {number} rounds how many more rounds the match can last */
 export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS) {
   const handler = getEffectHandler(skill.effectKey);
-  const out = { damage: 0, chance: 1, heal: 0, selfHeal: 0, selfCost: 0, status: 0 };
+  const out = { damage: 0, chance: 1, heal: 0, selfHeal: 0, selfCost: 0, status: 0, effects: [] };
   if (!handler) return out;
   const u = { ...unit, mp: unit.mp - (skill.cost || 0) };
   const t = target === unit || !target ? u : { ...target };
+  const { effectKey } = skill;
+  const leave = (kind, add) => (on, stats, duration) => {
+    add(on, { ...stats, effectKey, duration });
+    out.effects.push({ on: on === u ? unit : target, kind, stats });
+  };
   handler({
     u, t,
     state: { units: [] },
     getEff: getEffectiveStat,
     statText() {},
+    buff: leave('buff', addBuff),
+    debuff: leave('debuff', addDebuff),
     damage(victim, amount, opts = {}) {
       if (opts.heal) out[victim === u ? 'selfHeal' : 'heal'] += Math.min(amount, victim.maxHp - victim.hp);
       else if (victim === u) out.selfCost += amount;
@@ -73,7 +82,7 @@ export function strongestHit(unit, target, skills) {
 }
 
 export function usableSkills(state, unit) {
-  if (unit.tempBuff?.doubleAttack === true) return []; // Rapid is for attacking
+  if (strikesTwice(unit)) return []; // Rapid is for attacking
   return getAvailableSkills(state, unit)
     .map((skill, index) => ({ ...skill, index }))
     .filter((skill) => !skill.disabled);
@@ -88,26 +97,25 @@ function statusValue(before, after, rounds) {
     value += (after[k] - before[k]) * worth(k) * Math.min(LASTING_ROUNDS, rounds);
   }
   value += after.hp - before.hp + (after.mp - before.mp) * MP_WORTH;
-  value += temporaryValue(after.tempBuff, before.tempBuff, worth, rounds, before);
-  value += regeneration(after.tempBuff, before) - regeneration(before.tempBuff, before);
-  value -= temporaryValue(after.tempDebuff, before.tempDebuff, worth, rounds, before);
+  const gained = (list) => temporaryValue(after[list], worth, rounds, before) - temporaryValue(before[list], worth, rounds, before);
+  value += gained('tempBuffs') - gained('tempDebuffs');
+  value += regeneration(after.tempBuffs, before) - regeneration(before.tempBuffs, before);
   return value;
 }
 
-/** Auto-heal only ticks from the buff slot, and only while there is HP to restore. */
-function regeneration(buff, unit) {
-  return buff?.heal > 0 ? Math.min(unit.maxHp - unit.hp, buff.heal * Math.max(0, buff.duration - 1)) : 0;
+/** Auto-heal is only worth the HP there is to restore. */
+function regeneration(buffs = [], unit) {
+  const healed = buffs.reduce((sum, e) => sum + (e.heal || 0) * Math.max(0, e.duration - 1), 0);
+  return Math.min(unit.maxHp - unit.hp, healed);
 }
 
-/** A new temporary effect replaces the old one, so only the difference counts. */
-function temporaryValue(now, old, worth, rounds, unit) {
-  if (now === old) return 0;
-  const total = (e) => {
-    if (!e) return 0;
-    let perRound = 0;
+/** What a unit's temporary effects of one kind are worth until they run out. */
+function temporaryValue(effects = [], worth, rounds, unit) {
+  let value = 0;
+  for (const e of effects) {
+    let perRound = e.poison || 0;
     for (const k of STATS) perRound += Math.min(e[k] || 0, Math.max(8, unit[k])) * worth(k);
-    if (e.poison > 0) perRound += e.poison;
-    return perRound * Math.min(Math.max(0, e.duration - 1), rounds);
-  };
-  return total(now) - total(old);
+    value += perRound * Math.min(Math.max(0, e.duration - 1), rounds);
+  }
+  return value;
 }

@@ -3,6 +3,7 @@
 
 import { forecastAttack, forecastSkill } from '../ai/forecast.js';
 import { directionalMultiplier, FACING_BACK_MULT, FACING_FRONT_MULT, FACING_SIDE_MULT } from '../sim/combat.js';
+import { strikesTwice } from '../sim/temp-effects.js';
 
 const ANGLES = {
   [FACING_BACK_MULT]: { label: 'From behind', tone: 'good' },
@@ -20,7 +21,7 @@ export function describeAction(state, unit, target, skill = null) {
   const hpAfter = Math.max(0, Math.min(target.maxHp, target.hp - damage + Math.max(0, heal)));
   const notes = [];
   if (ANGLES[angle]) notes.push({ ...ANGLES[angle], label: `${ANGLES[angle].label} ${angle > 1 ? '+' : '−'}${Math.abs(Math.round((angle - 1) * 100))}%` });
-  if (!skill && unit.tempBuff?.doubleAttack) notes.push({ label: 'Strikes twice', tone: 'good' });
+  if (!skill && strikesTwice(unit)) notes.push({ label: 'Strikes twice', tone: 'good' });
   if (damage > 0 && f.selfHeal > 0) notes.push({ label: `Heals you ${Math.round(f.selfHeal)}`, tone: 'good' });
   if (f.selfCost > 0 && target !== unit) notes.push({ label: `Costs you ${f.selfCost} HP`, tone: 'bad' });
   return {

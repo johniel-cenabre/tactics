@@ -4,6 +4,8 @@
 
 import { getAvailableSkills, getSkillTargetTiles } from '../sim/skills.js';
 import { getEffectiveStat, facingToward } from '../sim/unit.js';
+import { strikesTwice } from '../sim/temp-effects.js';
+import { mayUseStatus } from './status-rules.js';
 import { getPath } from '../world/grid.js';
 import {
   LOW_HP_ENEMY_THRESHOLD,
@@ -16,6 +18,7 @@ import {
   SUMMON_KEYS,
   manhattan,
   turnsLeft,
+  playsSafe,
   hpRatio,
   isCriticalHp,
   isLowHpUnit,
@@ -80,7 +83,8 @@ function pickBestAttackTarget(unit, enemiesInRange, priorityIds = null) {
   return scored[0]?.target ?? null;
 }
 
-function getEnemyTargets(state, unit, skill) {
+/** Units the skill can be used on from here. */
+function getSkillUnits(state, unit, skill) {
   return getSkillTargetTiles(state, unit, skill)
     .filter((t) => t.targetUnit)
     .map((t) => t.targetUnit);
@@ -136,46 +140,19 @@ function pickSkill(state, unit, ctx) {
   }
 
   if (!chosen && !hasKillPotential) {
-    const hasEnemyNearby =
-      enemiesInRange.length > 0 ||
-      reachableTiles.some((t) => (enemiesInRangeByTile.get(state.tileKey(t.gx, t.gy)) || []).length > 0);
-    if (hasEnemyNearby) {
-      const buffSkills = available
-        .map((s, index) => ({ skill: s, index }))
-        .filter(({ skill }) => !skill.disabled && BUFF_KEYS.has(skill.effectKey))
-        .sort((a, b) => (b.skill.level || 1) - (a.skill.level || 1));
-      for (const { skill, index: idx } of buffSkills) {
-        const hasActiveBuff = unit.tempBuff && unit.tempBuff.duration > 0;
-        if (skill.target === 'self') {
-          if (skill.effectKey === 'bloodlust' && hpRatio(unit) > 0.8) continue;
-          if (!hasActiveBuff) {
-            setChoice(skill, unit, idx);
-            break;
-          }
-        }
-        if (skill.target === 'ally') {
-          if (skill.effectKey === 'overheal' && hpRatio(unit) > 0.7) continue;
-          const allyTargets = getSkillTargetTiles(state, unit, skill)
-            .filter((t) => t.targetUnit)
-            .map((t) => t.targetUnit);
-          if (!allyTargets.length) continue;
-          const withoutBuff = allyTargets.filter((a) => !a.tempBuff || a.tempBuff.duration <= 0);
-          const toBuff = (withoutBuff.length ? withoutBuff : allyTargets).sort((a, b) => a.hp - b.hp)[0];
-          if (toBuff.tempBuff && toBuff.tempBuff.duration > 0) continue;
-          if (skill.effectKey === 'overheal' && hpRatio(toBuff) > 0.7) continue;
-          setChoice(skill, toBuff, idx);
-          break;
-        }
-        if (skill.target === 'enemy') {
-          let enemyTargets = getEnemyTargets(state, unit, skill);
-          if (skill.effectKey === 'vodoo' && unit.tempBuff?.vodoo) {
-            enemyTargets = enemyTargets.filter((e) => e.id !== unit.tempBuff.vodoo);
-          }
-          if (enemyTargets.length) {
-            setChoice(skill, enemyTargets.sort((a, b) => a.hp - b.hp)[0], idx);
-            break;
-          }
-        }
+    const buffSkills = available
+      .map((skill, index) => ({ skill, index }))
+      .filter(({ skill }) => !skill.disabled && BUFF_KEYS.has(skill.effectKey))
+      .sort((a, b) => (b.skill.level || 1) - (a.skill.level || 1));
+    for (const { skill, index } of buffSkills) {
+      if (skill.effectKey === 'bloodlust' && hpRatio(unit) > 0.8) continue;
+      const targets = (skill.target === 'self' ? [unit] : getSkillUnits(state, unit, skill))
+        .filter((t) => skill.effectKey !== 'overheal' || hpRatio(t) <= 0.7)
+        .sort((a, b) => a.hp - b.hp);
+      const target = targets.find((t) => mayUseStatus(state, unit, t, skill));
+      if (target) {
+        setChoice(skill, target, index);
+        break;
       }
     }
   }
@@ -193,7 +170,7 @@ function pickSkill(state, unit, ctx) {
       if (skill.effectKey === 'berserk' && hpRatio(unit) < 0.25) continue;
       if (skill.effectKey === 'shuriken' && enemiesInRange.length > 0) continue;
       if (skill.effectKey === 'judgement' && hpRatio(unit) > 0.7) continue;
-      const enemyTargets = getEnemyTargets(state, unit, skill);
+      const enemyTargets = getSkillUnits(state, unit, skill);
       if (!enemyTargets.length) continue;
       const lowHp = enemyTargets.filter((e) => hpRatio(e) < LOW_HP_ENEMY_THRESHOLD);
       const pool = lowHp.length ? lowHp : enemyTargets;
@@ -221,7 +198,7 @@ function pickSkill(state, unit, ctx) {
       const skill = available[i];
       if (skill.disabled || unit.mp < skill.cost) continue;
       if (!PERMANENT_DEBUFF_KEYS.has(skill.effectKey)) continue;
-      const enemyTargets = getEnemyTargets(state, unit, skill);
+      const enemyTargets = getSkillUnits(state, unit, skill);
       if (!enemyTargets.length) continue;
       setChoice(skill, enemyTargets.reduce((best, e) => (!best || e.hp < best.hp ? e : best), null), i);
       break;
@@ -233,8 +210,7 @@ function pickSkill(state, unit, ctx) {
       const skill = available[i];
       if (skill.disabled || unit.mp < skill.cost) continue;
       if (!DEBUFF_KEYS.has(skill.effectKey)) continue;
-      const enemyTargets = getEnemyTargets(state, unit, skill);
-      const notDebuffed = enemyTargets.filter((e) => !e.tempDebuff || e.tempDebuff.duration <= 0);
+      const notDebuffed = getSkillUnits(state, unit, skill).filter((e) => mayUseStatus(state, unit, e, skill));
       if (!notDebuffed.length) continue;
       setChoice(
         skill,
@@ -270,9 +246,9 @@ function advanceTowardObjective(state, unit, ctx) {
   return moveTowardTargets(state, unit, centerTargets, reachableTiles, occupied);
 }
 
-/** Retreat to a less-exposed reachable tile when hurt and currently threatened. */
+/** Early in the match, retreat to a less-exposed reachable tile when hurt and threatened. */
 function lowHpRetreat(state, unit, reachableTiles, enemies) {
-  if (!isLowHpUnit(unit) || !reachableTiles.length) return null;
+  if (!playsSafe(state) || !isLowHpUnit(unit) || !reachableTiles.length) return null;
   const { world } = state;
   const here = tileThreatScore(world, unit.x, unit.y, enemies, unit.facing);
   if (here <= 0) return null;
@@ -294,7 +270,6 @@ function postAttackMove(state, unit, ctx) {
     effRange,
     isRangedAi,
     centerTiles,
-    centerKeys,
     centerTargets,
     baseTargets,
     enemyBaseTiles,
@@ -312,14 +287,7 @@ function postAttackMove(state, unit, ctx) {
 
   if (tl <= 20 && centerTiles.length) {
     const onCenter = centerTiles.some((c) => c.gx === unit.x && c.gy === unit.y);
-    if (onCenter) {
-      const otherCenter = reachableTiles.filter(
-        (t) => centerKeys.has(state.tileKey(t.gx, t.gy)) && (t.gx !== unit.x || t.gy !== unit.y),
-      );
-      const away = safestTileAgainstThreat(world, otherCenter, enemies, unit);
-      if (away) return moveIntent(unit, away.gx, away.gy);
-      return endTurnWithFacing(state, unit);
-    }
+    if (onCenter) return endTurnWithFacing(state, unit);
     const result = pathToNearestTarget(state, unit, centerTargets);
     if (result) {
       const toward = farthestUnoccupiedOnPath(result.path, moves, occupied, world);
@@ -333,10 +301,12 @@ function postAttackMove(state, unit, ctx) {
   const retreat0 = lowHpRetreat(state, unit, reachableTiles, enemies);
   if (retreat0) return retreat0;
 
-  if (!isLowHpUnit(unit) && reachableTiles.length) {
+  const careful = playsSafe(state);
+  if (!careful || !isLowHpUnit(unit)) {
     const m = advanceTowardObjective(state, unit, ctx);
     if (m) return m;
   }
+  if (!careful) return endTurnWithFacing(state, unit); // the rest is about staying out of trouble
 
   if (isCriticalHp(unit) && tl > 20) {
     const { enemiesInRangeByTile } = ctx;
@@ -376,13 +346,13 @@ export function decidePlayingIntent(state, unit) {
   const allies = livingAllies(state, unit);
   const reachableTiles = getReachableTiles(state, unit);
   const occupied = occupiedKeys(state, unit.id);
-  const skipSkills = unit.tempBuff?.doubleAttack === true;
+  const skipSkills = strikesTwice(unit);
   const effRange = effectiveRange(state, unit, { skipSkills });
   const attackRange = unit.range != null ? unit.range : 1;
   const isRangedAi = isRangedUnitForAi(unit, effRange, skipSkills);
   const tl = turnsLeft(state);
   const prioritizeEnemyBase = unit.level === 2 && tl > 20;
-  const { centerTiles, enemyBaseTiles, centerKeys, centerTargets, baseTargets } =
+  const { centerTiles, enemyBaseTiles, centerTargets, baseTargets } =
     centerAndBaseTiles(state, unit, occupied);
 
   const enemiesInRange = getEnemiesInRangeFrom(state.world, unit.x, unit.y, enemies, attackRange);
@@ -406,7 +376,6 @@ export function decidePlayingIntent(state, unit) {
     attackRange,
     isRangedAi,
     centerTiles,
-    centerKeys,
     centerTargets,
     baseTargets,
     enemyBaseTiles,
@@ -523,7 +492,7 @@ export function decidePlayingIntent(state, unit) {
       }
     }
 
-    if (tl > 20 && isCriticalHp(unit)) {
+    if (playsSafe(state) && tl > 20 && isCriticalHp(unit)) {
       const safe = safestTileAgainstThreat(state.world, reachableTiles, enemies, unit);
       if (safe) return moveIntent(unit, safe.gx, safe.gy);
     }
@@ -531,7 +500,7 @@ export function decidePlayingIntent(state, unit) {
     const m = attemptMoveWithinAttackRange(state, unit, effRange, enemies, reachableTiles);
     if (m) return m;
 
-    if (tl > 20 && !isLowHpUnit(unit)) {
+    if (tl > 20 && (!playsSafe(state) || !isLowHpUnit(unit))) {
       const adv = advanceTowardObjective(state, unit, ctx);
       if (adv) return adv;
     }

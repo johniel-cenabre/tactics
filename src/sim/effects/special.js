@@ -6,7 +6,7 @@ export const specialEffects = {
     const { t, getEff } = ctx;
     if (!t) return;
     const poisonVal = Math.max(1, Math.floor(getEff(t, 'luk') * 0.4 - getEff(t, 'luk') * 0.2));
-    t.tempDebuff = { poison: poisonVal, duration: 3 };
+    ctx.debuff(t, { poison: poisonVal }, 3);
     ctx.statText(t.x, t.y, `${poisonVal} poison for 2 turns`, false);
   },
 
@@ -14,14 +14,14 @@ export const specialEffects = {
     const { u, t, getEff } = ctx;
     if (!t) return;
     const poisonVal = Math.max(1, Math.ceil(getEff(u, 'luk') * 0.4 - getEff(t, 'luk') * 0.1));
-    t.tempDebuff = { poison: poisonVal, duration: 4 };
+    ctx.debuff(t, { poison: poisonVal }, 4);
     ctx.statText(t.x, t.y, `${poisonVal} poison for 3 turns`, false);
   },
 
   vodoo(ctx) {
     const { u, t } = ctx;
     if (!t) return;
-    u.tempBuff = { vodoo: t.id, duration: 3 };
+    ctx.buff(u, { vodoo: t.id }, 3);
     ctx.statText(t.x, t.y, `Vodoo for 2 turns`, false);
   },
 

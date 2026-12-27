@@ -5,6 +5,7 @@
 // SimContext = { state, rng, emit(type,payload), onDeath(victim, killer) }
 
 import { getEffectiveStat } from './unit.js';
+import { strikesTwice, vodooVictimId } from './temp-effects.js';
 import { getKnockbackResult } from '../world/grid.js';
 
 // Flanking multipliers: striking a unit from behind hurts most, the sides less,
@@ -52,33 +53,26 @@ export function computeStrikeOutcome(attacker, target, rng) {
 /** Strikes for a basic attack: one, plus a second if doubleAttack is active. */
 export function computeStrikes(attacker, target, rng) {
   const strikes = [computeStrikeOutcome(attacker, target, rng)];
-  if (attacker.tempBuff && attacker.tempBuff.doubleAttack === true && target.hp > 0) {
+  if (strikesTwice(attacker) && target.hp > 0) {
     strikes.push(computeStrikeOutcome(attacker, target, rng));
   }
   return strikes;
 }
 
 /**
- * When a unit with tempBuff.vodoo loses HP from a hit, mirror that loss onto the
+ * When a unit under Vodoo loses HP from a hit, mirror that loss onto the
  * linked enemy. Does not recurse.
  */
 export function applyVodooMirrorHpLoss(ctx, damagedUnit, hpLost) {
   if (!damagedUnit || hpLost <= 0) return;
-  const list = ctx.state.units;
-  const tb = damagedUnit.tempBuff;
-  if (!tb || tb.vodoo == null || (tb.duration != null && tb.duration <= 0)) return;
-  const victimId = damagedUnit.id;
-  for (let i = 0; i < list.length; i++) {
-    const w = list[i];
-    if (!w || w.hp <= 0 || w.id === victimId) continue;
-    if (tb.vodoo === w.id) {
-      w.hp = Math.max(0, w.hp - hpLost);
-      ctx.emit('floatingText', { gx: w.x, gy: w.y, text: String(hpLost), kind: 'vodoo' });
-      ctx.emit('unitStatsChanged', { unit: w });
-      if (w.hp <= 0 && ctx.onDeath) ctx.onDeath(w, damagedUnit);
-      break;
-    }
-  }
+  const victimId = vodooVictimId(damagedUnit);
+  if (victimId == null || victimId === damagedUnit.id) return;
+  const victim = ctx.state.units.find((u) => u.id === victimId && u.hp > 0);
+  if (!victim) return;
+  victim.hp = Math.max(0, victim.hp - hpLost);
+  ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(hpLost), kind: 'vodoo' });
+  ctx.emit('unitStatsChanged', { unit: victim });
+  if (victim.hp <= 0 && ctx.onDeath) ctx.onDeath(victim, damagedUnit);
 }
 
 /**

@@ -77,11 +77,7 @@ export function hasLineOfSight(world, ax, ay, bx, by) {
 }
 
 export function hasActiveTempAgiDebuff(unit) {
-  if (!unit || !unit.tempDebuff) return false;
-  const td = unit.tempDebuff;
-  if (td.agi == null || !(td.agi > 0)) return false;
-  if (td.duration != null && td.duration <= 0) return false;
-  return true;
+  return !!unit?.tempDebuffs?.some((e) => e.agi > 0);
 }
 
 /** BFS flood-fill of reachable tiles. Returns Map<tileKey, distance>. */

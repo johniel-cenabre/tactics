@@ -9,6 +9,7 @@ import { decidePlayingIntent } from './playing-ai.js';
 import { forecastAttack, forecastSkill, usableSkills } from './forecast.js';
 import { stageAims } from './objectives.js';
 import { PositionScorer } from './positions.js';
+import { mayUseStatus } from './status-rules.js';
 import {
   attackIntent, attackMultiplierFrom, endTurnWithFacing, getReachableTiles, hpRatio,
   livingAllies, livingEnemies, manhattan, moveIntent, skillIntent, turnsLeft,
@@ -17,7 +18,7 @@ import {
 import { FACING_BACK_MULT } from '../sim/combat.js';
 import { getAvailableSkills } from '../sim/skills.js';
 
-/** A support unit only walks up to someone if it expects to keep this much of its HP. */
+/** A healer only walks up to a patient if it expects to lose no more than this much of its HP. */
 const SAFE_LOSS = 0.4;
 
 export function decideIntent(state, unit) {
@@ -99,7 +100,7 @@ function bestPlan(places, tiles, here, actions) {
         consider({ action, tile, value: value + bestPlace(places, tiles, fallen, action.healed).value });
         continue;
       }
-      if (action.support) {
+      if (action.heals && places.caution) {
         const risk = places.danger(tile).expected;
         if (risk > staying && risk > places.unit.hp * SAFE_LOSS) continue;
       }
@@ -149,13 +150,16 @@ function listActions(state, unit, aims, danger) {
   for (const skill of usableSkills(state, unit)) {
     if (skill.target === 'enemy') {
       for (const target of enemies) {
+        if (!mayUseStatus(state, unit, target, skill)) continue;
         const forecast = forecastSkill(unit, target, skill, rounds);
-        if (skill.effectKey === 'vodoo' && unit.tempBuff?.vodoo == null) forecast.status += danger; // returns what we suffer
+        if (skill.effectKey === 'vodoo') forecast.status += danger; // returns what we suffer
         strike(target, forecast, skill.range, { intent: () => skillIntent(unit, skill.index, target) });
       }
     } else {
       const targets = skill.target === 'ally' ? [unit, ...allies] : [unit];
-      for (const target of targets) actions.push(supportAction(state, unit, target, skill, rounds, inRange, enemies));
+      for (const target of targets) {
+        if (mayUseStatus(state, unit, target, skill)) actions.push(supportAction(state, unit, target, skill, rounds, inRange, enemies));
+      }
     }
   }
   return actions;
@@ -170,7 +174,7 @@ function supportAction(state, unit, target, skill, rounds, inRange, enemies) {
   return {
     target,
     healed: f.selfHeal - f.selfCost,
-    support: true,
+    heals: f.heal > 0,
     urgent: (f.heal > 0 && needsHealing(target)) || (f.selfHeal > f.selfCost && needsHealing(unit)),
     // Acting on yourself works from anywhere, so there is no reason to walk first.
     reaches: target === unit ? (tile) => tile.gx === unit.x && tile.gy === unit.y : inRange(target, skill.range),

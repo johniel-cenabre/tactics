@@ -1,12 +1,12 @@
 // Buff / stat-steal effect handlers. Each handler receives an EffectContext
 // (see sim/skills.js) and mutates units via ctx helpers. "Permanent" steals
-// mutate base stats; temporary buffs write unit.tempBuff/tempDebuff.
+// mutate base stats; temporary ones go through ctx.buff/ctx.debuff and stack.
 
 export const buffEffects = {
   brave(ctx) {
     const { u } = ctx;
     const bVal = 1;
-    u.tempBuff = { str: bVal, vit: bVal, duration: 3 };
+    ctx.buff(u, { str: bVal, vit: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} STR, +${bVal} VIT`, true);
   },
 
@@ -25,9 +25,9 @@ export const buffEffects = {
     const { u, t, getEff } = ctx;
     if (!t) return;
     const d = Math.max(1, Math.ceil(getEff(u, 'int') * 0.3));
-    u.tempBuff = { int: d, duration: 3 };
+    ctx.buff(u, { int: d }, 3);
     ctx.statText(u.x, u.y, `+${d} LUK`, true);
-    t.tempBuff = { luk: d, duration: 3 };
+    ctx.buff(t, { luk: d }, 3);
     ctx.statText(t.x, t.y, `+${d} LUK`, true);
   },
 
@@ -43,14 +43,14 @@ export const buffEffects = {
     const { t } = ctx;
     if (!t) return;
     const dVal = 2;
-    t.tempDebuff = { agi: dVal, duration: 3 };
+    ctx.debuff(t, { agi: dVal }, 3);
     ctx.statText(t.x, t.y, `-${dVal} AGI`, false);
   },
 
   focus(ctx) {
     const { u } = ctx;
     const bVal = 3;
-    u.tempBuff = { dex: bVal, duration: 3 };
+    ctx.buff(u, { dex: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} DEX`, true);
   },
 
@@ -65,7 +65,7 @@ export const buffEffects = {
   bloodlust(ctx) {
     const { u } = ctx;
     const blVal = Math.max(1, Math.floor((u.maxHp - u.hp) * 0.2));
-    u.tempBuff = { str: blVal, vit: blVal, duration: 2 };
+    ctx.buff(u, { str: blVal, vit: blVal }, 2);
     ctx.statText(u.x, u.y, `+${blVal} STR, +${blVal} VIT`, true);
   },
 
@@ -88,22 +88,22 @@ export const buffEffects = {
   iaido(ctx) {
     const { u } = ctx;
     const bVal = 1;
-    u.tempBuff = { str: bVal, dex: bVal, duration: 3 };
+    ctx.buff(u, { str: bVal, dex: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} STR, +${bVal} DEX`, true);
   },
 
   howl(ctx) {
     const { u } = ctx;
     const bVal = 2;
-    u.tempBuff = { str: bVal, agi: bVal, duration: 3 };
+    ctx.buff(u, { str: bVal, agi: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} STR, +${bVal} AGI`, true);
   },
 
   sanctuary(ctx) {
     const { u, t } = ctx;
     const bVal = 1;
-    u.tempBuff = { str: bVal, vit: bVal, dex: bVal, agi: bVal, int: bVal, luk: bVal, duration: 4 };
-    t.tempBuff = { str: bVal, vit: bVal, dex: bVal, agi: bVal, int: bVal, luk: bVal, duration: 4 };
+    ctx.buff(u, { str: bVal, vit: bVal, dex: bVal, agi: bVal, int: bVal, luk: bVal }, 4);
+    ctx.buff(t, { str: bVal, vit: bVal, dex: bVal, agi: bVal, int: bVal, luk: bVal }, 4);
     if (u.hp < u.maxHp) u.hp += bVal;
     if (t.hp < t.maxHp) t.hp += bVal;
     ctx.statText(u.x, u.y, `+${bVal} ALL STATS`, true);
@@ -120,15 +120,15 @@ export const buffEffects = {
   windWalk(ctx) {
     const { u } = ctx;
     const bVal = 3;
-    u.tempBuff = { agi: bVal, duration: 3 };
+    ctx.buff(u, { agi: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} AGI`, true);
   },
 
   forge(ctx) {
     const { u, t } = ctx;
     const bVal = 2;
-    u.tempBuff = { str: bVal, duration: 3 };
-    t.tempBuff = { str: bVal, duration: 3 };
+    ctx.buff(u, { str: bVal }, 3);
+    ctx.buff(t, { str: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} STR`, true);
     ctx.statText(t.x, t.y, `+${bVal} STR`, true);
   },
@@ -136,8 +136,8 @@ export const buffEffects = {
   fortify(ctx) {
     const { u, t } = ctx;
     const bVal = 3;
-    u.tempBuff = { str: bVal, vit: bVal, duration: 3 };
-    t.tempBuff = { str: bVal, vit: bVal, duration: 3 };
+    ctx.buff(u, { str: bVal, vit: bVal }, 3);
+    ctx.buff(t, { str: bVal, vit: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} STR, +${bVal} VIT`, true);
     ctx.statText(t.x, t.y, `+${bVal} STR, +${bVal} VIT`, true);
   },
@@ -146,8 +146,8 @@ export const buffEffects = {
     const { u, t } = ctx;
     if (!t) return;
     const dVal = 1;
-    t.tempDebuff = { agi: dVal, vit: dVal, duration: 4 };
-    u.tempBuff = { agi: dVal, vit: dVal, duration: 4 };
+    ctx.debuff(t, { agi: dVal, vit: dVal }, 4);
+    ctx.buff(u, { agi: dVal, vit: dVal }, 4);
     ctx.statText(t.x, t.y, `-${dVal} AGI, -${dVal} VIT`, false);
     ctx.statText(u.x, u.y, `+${dVal} AGI, +${dVal} VIT`, true);
   },
@@ -156,8 +156,8 @@ export const buffEffects = {
     const { u, t } = ctx;
     if (!t) return;
     const d = 3;
-    t.tempDebuff = { hp: d, maxHp: d, vit: d, duration: 3 };
-    u.tempBuff = { hp: d, maxHp: d, vit: d, duration: 3 };
+    ctx.debuff(t, { hp: d, maxHp: d, vit: d }, 3);
+    ctx.buff(u, { hp: d, maxHp: d, vit: d }, 3);
     ctx.statText(t.x, t.y, `-${d} HP, -${d} VIT`, false);
     ctx.statText(u.x, u.y, `+${d} HP, +${d} VIT`, true);
   },
@@ -165,7 +165,7 @@ export const buffEffects = {
   warCry(ctx) {
     const { u } = ctx;
     const bVal = Math.max(2, Math.ceil((u.maxHp - u.hp) * 0.3));
-    u.tempBuff = { vit: bVal, luk: bVal, duration: 3 };
+    ctx.buff(u, { vit: bVal, luk: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} VIT, +${bVal} LUK`, true);
   },
 
@@ -173,33 +173,33 @@ export const buffEffects = {
     const { t } = ctx;
     if (!t) return;
     const dVal = t.agi;
-    t.tempDebuff = { agi: dVal, duration: 3 };
+    ctx.debuff(t, { agi: dVal }, 3);
     ctx.statText(t.x, t.y, `-${dVal} AGI`, false);
   },
 
   foresight(ctx) {
     const { u, t, getEff } = ctx;
     const bVal = Math.max(2, Math.floor(getEff(u, 'int') * 0.2));
-    u.tempBuff = { int: bVal, dex: bVal, mp: bVal, maxMp: bVal, duration: 3 };
+    ctx.buff(u, { int: bVal, dex: bVal, mp: bVal, maxMp: bVal }, 3);
     ctx.statText(u.x, u.y, `+${bVal} INT, +${bVal} DEX, +${bVal} MP`, true);
     if (!t) return;
-    t.tempBuff = { int: bVal, dex: bVal, mp: bVal, maxMp: bVal, duration: 3 };
+    ctx.buff(t, { int: bVal, dex: bVal, mp: bVal, maxMp: bVal }, 3);
     ctx.statText(t.x, t.y, `+${bVal} INT, +${bVal} DEX, +${bVal} MP`, true);
   },
 
   overheal(ctx) {
     const { u, t, getEff } = ctx;
     const d = Math.max(1, Math.floor(getEff(u, 'int') * 0.3 + getEff(u, 'luk') * 0.2));
-    u.tempBuff = { heal: d, duration: 3 };
+    ctx.buff(u, { heal: d }, 3);
     ctx.statText(u.x, u.y, `Auto heal for 2 turns`, true);
     if (!t) return;
-    t.tempDebuff = { heal: d, duration: 3 };
+    ctx.buff(t, { heal: d }, 3);
     ctx.statText(t.x, t.y, `Auto heal for 2 turns`, true);
   },
 
   rapid(ctx) {
     const { u } = ctx;
-    u.tempBuff = { doubleAttack: true, duration: 2 };
+    ctx.buff(u, { doubleAttack: true }, 2);
     ctx.statText(u.x, u.y, `Double attack for 1 turn`, true);
   },
 };

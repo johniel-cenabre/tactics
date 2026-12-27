@@ -6,6 +6,7 @@ import { CLASS_SKILLS, getSkillEffectDisplayTitle } from '../data/skills.js';
 import { getEffectiveStat } from './unit.js';
 import { hasLineOfSight, getTilesInManhattanRange } from '../world/grid.js';
 import { applyDamage, applyKnockback } from './combat.js';
+import { addBuff, addDebuff } from './temp-effects.js';
 import { getEffectHandler } from './effects/index.js';
 
 /** Skills for a unit with disabled flags computed. */
@@ -99,6 +100,8 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
         preHit: opts.preHit,
         selfCost: opts.selfCost,
       }),
+    buff: (target, stats, duration) => addBuff(target, { ...stats, effectKey, duration }),
+    debuff: (target, stats, duration) => addDebuff(target, { ...stats, effectKey, duration }),
     statText: (gx, gy, text, isBuff) =>
       ctx.emit('floatingText', { gx, gy, text, kind: isBuff ? 'buff' : 'debuff' }),
     knockback: (u, t, tiles) => applyKnockback(ctx, u, t, tiles),
@@ -107,20 +110,7 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
 
   if (handler) handler(effectCtx);
 
-  stampTempEffectKey(unit.tempBuff, effectKey);
-  stampTempEffectKey(unit.tempDebuff, effectKey);
-  if (target) {
-    stampTempEffectKey(target.tempBuff, effectKey);
-    stampTempEffectKey(target.tempDebuff, effectKey);
-  }
-
   ctx.emit('unitStatsChanged', { unit });
   if (target) ctx.emit('unitStatsChanged', { unit: target });
   ctx.emit('skillResolved', { unit, target, skill });
-}
-
-function stampTempEffectKey(temp, effectKey) {
-  if (temp && typeof temp === 'object' && temp.duration != null && temp.effectKey == null) {
-    temp.effectKey = effectKey;
-  }
 }
