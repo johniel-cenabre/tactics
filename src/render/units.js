@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../config.js';
 import { linear } from '../core/tween.js';
 import { attackLook, skillLook } from '../data/battle-fx.js';
-import { SUBTLE } from './effects.js';
+import { BASIC_STRENGTH } from './effects.js';
 import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
 import { Auras } from './auras.js';
 import { SpellStage } from './spell-stage.js';
@@ -400,15 +400,21 @@ export class UnitRenderer {
     const at = this._posOf(target);
     const mirrored = i % 2 === 1;
     if (skilled) this.fx.lightBlow(style, at, aim.dx, aim.dz, { color, accent, scale: 0.85 + 0.15 * weight });
-    else if (style === 'claw') this.fx.slash(at, aim.dx, aim.dz, { color, claw: true, mirrored, scale: 1.2 });
+    else if (style === 'claw') this.fx.slash(at, aim.dx, aim.dz, { color, claw: true, mirrored, scale: 1.32 });
     else if (style === 'stab') {
       // The thrust streaks from the spear point into the target.
       const back = Math.min(0.35, aim.dist * 0.2);
       this.fx.stab(new THREE.Vector3(at.x - aim.dx * back, at.y, at.z - aim.dz * back), aim.dx, aim.dz, { color });
-    } else if (style === 'slash') this.fx.slash(at, aim.dx, aim.dz, { color, mirrored, scale: 1.1 * weight });
-    this.fx.impact(at, { color, scale: (style === 'blow' ? 1.35 : 1) * weight, alpha: skilled ? 1 : SUBTLE });
+    } else if (style === 'slash') this.fx.slash(at, aim.dx, aim.dz, { color, mirrored, scale: 1.22 * weight });
+    this.fx.impact(at, { color, scale: (style === 'blow' ? 1.35 : 1) * weight, alpha: skilled ? 1 : BASIC_STRENGTH });
+    if (!skilled) this._slivers(at, aim, color, accent, weight);
     if (skilled || style === 'blow' || weight > 1.2) this.fx.ripple(at, { color: skilled ? accent : color, scale: weight });
     this.view.shake((skilled ? 0.065 : 0.045) * weight ** 2);
+  }
+
+  /** A few slivers of light out the far side: the finish of a basic attack. */
+  _slivers(at, aim, color, accent, weight = 1) {
+    this.fx.shards(at, this.fx.screenAngle(aim.dx, aim.dz), { colors: [accent, color], count: 3, reach: 0.7 * weight });
   }
 
   /** Report a hit to the sim with its direction and light known to the victim's reaction. */
@@ -468,7 +474,7 @@ export class UnitRenderer {
       await this._whip(fig, role, strikeAt, weight, reaching);
       stage?.land();
       this._strikeFx({ style, color, accent, weight, skilled }, target, aim, i);
-      this._land(aim, weight, { color, flash: stage ? 0.3 : 0.16 }, () => onStrike?.(i));
+      this._land(aim, weight, { color, flash: stage ? 0.3 : 0.24 }, () => onStrike?.(i));
       await this._followThrough(fig, role, strikeAt, weight * (stage ? 1.25 : 1), i < strikes - 1 ? 0.45 : 1);
     }
 
@@ -577,7 +583,7 @@ export class UnitRenderer {
     const stand = fig.position.clone();
     const from = this._scratch.set(aim.dx * 0.35, 0, aim.dz * 0.35).add(stand).clone();
     const flight = this.fx.projectile(look.projectile || 'orb', from, aim.to, {
-      ...look, scale: spell ? 1.6 : skilled ? 1.25 : 1, comet: [color, accent], glow: stage ? 1 : 0.45, onMove: stage?.fly,
+      ...look, scale: spell ? 1.6 : skilled ? 1.25 : 1, comet: [color, accent], glow: stage ? 1 : 0.75, onMove: stage?.fly,
     });
     if (kick < 0) this.fx.dust(fig.position, 0.8);
     const recoil = this._run(duration * (1 - strikeAt) + 120, (t) => {
@@ -590,20 +596,20 @@ export class UnitRenderer {
     });
     await flight;
     stage?.land();
-    this.fx.impact(aim.to, { color, scale: spell || skilled ? 1.2 : 1, alpha: stage ? 1 : SUBTLE });
+    this.fx.impact(aim.to, { color, scale: spell || skilled ? 1.2 : 1.1, alpha: stage ? 1 : BASIC_STRENGTH });
     if (skilled) {
       this.fx.lightBlow(look.style ?? 'stab', this._posOf(target), aim.dx, aim.dz, { color, accent });
       this.fx.ripple(aim.to, { color: accent, scale: 1.2 });
     } else if (spell) {
       this.fx.ripple(aim.to, { color: accent, scale: 1.4 });
       for (const c of [color, accent]) this.fx.burst(aim.to, { color: c, count: 3, spread: 0.9 });
-    }
+    } else if (!stage) this._slivers(this._posOf(target), aim, color, accent);
     if (look.bubbles) {
       this.fx.burst(aim.to, { color, count: 7, sprite: 'bubble' });
       this.fx.ripple(aim.to, { color });
     }
     this.view.shake(spell || skilled ? 0.07 : 0.03);
-    this._land(aim, spell || skilled ? 1.1 : 0.8, { color, flash: stage ? 0.3 : 0.16 }, onHit);
+    this._land(aim, spell || skilled ? 1.1 : 0.8, { color, flash: stage ? 0.3 : 0.24 }, onHit);
     await recoil;
   }
 

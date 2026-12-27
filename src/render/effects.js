@@ -16,8 +16,8 @@ const SLOTS = 160;
 const UNIT_PER_PX = TILE_SIZE / 32 / FX_ART_SCALE;
 const TAU = Math.PI * 2;
 const CHEST = 0.62;
-/** Opacity of the strokes of basic attacks, next to those of a skill. */
-export const SUBTLE = 0.6;
+/** Opacity of the strokes of basic attacks next to those of a skill: the board stays bright behind them. */
+export const BASIC_STRENGTH = 1.15;
 
 const VERTEX = /* glsl */ `
   attribute vec3 aAnchor;
@@ -189,13 +189,13 @@ export class Effects {
     const name = claw ? 'claw' : 'slash';
     this.play(name, claw ? 260 : 240, () => ({
       x: pos.x, y: pos.y, z: pos.z, up: CHEST, roll: claw ? (mirrored ? Math.PI / 2 : 0) : roll,
-      scale: scale * (claw ? 0.95 : 0.85), stretch: mirrored && !claw ? -1 : 1, alpha: SUBTLE,
+      scale: scale * (claw ? 0.95 : 0.85), stretch: mirrored && !claw ? -1 : 1, alpha: BASIC_STRENGTH,
     }), { color });
   }
 
   stab(pos, dx, dz, { color }) {
     const roll = this.screenAngle(dx, dz);
-    this.play('stab', 260, () => ({ x: pos.x, y: pos.y, z: pos.z, up: CHEST, roll, scale: 0.95, alpha: SUBTLE }), { color });
+    this.play('stab', 260, () => ({ x: pos.x, y: pos.y, z: pos.z, up: CHEST, roll, scale: 1.1, alpha: BASIC_STRENGTH }), { color });
   }
 
   /** The blow of a damage skill, struck in light: two strokes, with slivers bursting out the far side. */
