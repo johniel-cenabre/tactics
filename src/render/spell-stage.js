@@ -7,13 +7,14 @@
 
 import * as THREE from 'three';
 import { linear } from '../core/tween.js';
-import { LIGHT_STRENGTH } from '../data/battle-fx.js';
+import { LIGHT_STRENGTH, SPELL_LIGHT_STRENGTH } from '../data/battle-fx.js';
 import { BILLBOARD } from './sprites/shader-chunks.js';
 import { createSpriteQuad } from './sprites/quad.js';
 import { clamp01, easeOut, lerp } from './motion.js';
 
 const DIM_MS = 260;
 const RESTORE_MS = 420;
+const FLARE_MS = 360;
 const CHEST = 0.62;
 const SHADE_ORDER = 8;   // over units and terrain, under the battle effects (10)
 const SPARK_ORDER = 11;
@@ -31,6 +32,7 @@ const SHADE_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;   // around the attacker and the shot
   uniform vec3 uAccent;  // around the target
   uniform float uDark;
+  uniform float uShine;  // strength of the light
   uniform float uAspect;
   varying vec2 vNdc;
   void main() {
@@ -45,17 +47,18 @@ const SHADE_FRAGMENT = /* glsl */ `
       glow += (i < 2 ? uColor : uAccent) * light.w * exp(-r * 3.2);
     }
     float a = uDark * (1.0 - min(lit, 1.0));
-    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + min(glow, 1.4) * min(uDark * 2.0, 1.0) * ${(0.26 * LIGHT_STRENGTH).toFixed(3)}, a);
+    vec3 tint = min(glow * min(uDark * 2.0, 1.0) * 0.26 * uShine, 0.42); // color the ground, never bleach it
+    gl_FragColor = vec4(vec3(0.02, 0.025, 0.1) * a + tint, a);
   }
 `;
 
-const MOTES = 26, ARCS = 4; // plus one glowing core
+const MOTES = 34, ARCS = 7; // plus one glowing core
 
-/** How dark the board gets and how many of the sparks appear; only spells crackle. */
+/** How dark the board gets, how many of the sparks appear and how bright; only spells crackle. */
 const STAGES = {
-  spell: { darkness: 0.74, sparks: MOTES + ARCS + 1 },
-  skill: { darkness: 0.42, sparks: 9 },
-  support: { darkness: 0.3, sparks: 14 },
+  spell: { darkness: 0.74, sparks: MOTES + ARCS + 1, shine: SPELL_LIGHT_STRENGTH },
+  skill: { darkness: 0.42, sparks: 9, shine: LIGHT_STRENGTH },
+  support: { darkness: 0.3, sparks: 14, shine: LIGHT_STRENGTH },
 };
 
 const SPARK_VERTEX = /* glsl */ `
@@ -95,7 +98,7 @@ const SPARK_VERTEX = /* glsl */ `
       bright = step(0.42, hash(beat * 2.3 + aSeed.x)) * smoothstep(0.2, 0.6, uCharge);
       vLook.z = beat + aSeed.x;
     } else {
-      size = vec2(mix(0.15, 0.95, uCharge) * (1.0 + 0.07 * sin(uAge * 34.0)));
+      size = vec2(mix(0.15, 1.2, uCharge) * (1.0 + 0.07 * sin(uAge * 34.0)));
       local = q * size;
       bright = smoothstep(0.0, 0.15, uCharge);
     }
@@ -104,13 +107,14 @@ const SPARK_VERTEX = /* glsl */ `
     vLook.y = bright;
     vCells = max(floor(size * 60.0), 4.0);
     gl_Position = billboard(uAnchor, local + vec2(0.0, uUp));
-    gl_Position.z -= 0.0008 * gl_Position.w;
+    gl_Position.z -= 0.2 / gl_Position.w; // one unit nearer to the camera at any zoom: in front of the caster
   }
 `;
 
 const SPARK_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
   uniform vec3 uAccent;
+  uniform float uShine;
   varying vec2 vUv;
   varying vec2 vCells;
   varying vec3 vLook;
@@ -135,7 +139,7 @@ const SPARK_FRAGMENT = /* glsl */ `
     vec3 hue = mix(uColor, uAccent, vAccent);
     vec3 c = mix(hue, vec3(1.0), smoothstep(0.95, 1.5, heat) * 0.5); // neon: only the very core pales
     float a = min(heat * 1.15, 1.0);
-    gl_FragColor = vec4(c * a, a * 0.7) * ${LIGHT_STRENGTH.toFixed(2)};
+    gl_FragColor = vec4(c * a, a * 0.7) * uShine;
   }
 `;
 
@@ -162,6 +166,7 @@ export class SpellStage {
       uniforms: {
         uLights: { value: this.lights.map(() => new THREE.Vector4()) },
         uColor: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() }, uDark: { value: 0 }, uAspect: { value: 1 },
+        uShine: { value: 0 },
       },
     }));
     mesh.renderOrder = SHADE_ORDER;
@@ -182,6 +187,7 @@ export class SpellStage {
       uniforms: {
         uAnchor: { value: new THREE.Vector3() }, uUp: { value: CHEST }, uAge: { value: 0 }, uCharge: { value: 0 },
         uColor: this.shade.material.uniforms.uColor, uAccent: this.shade.material.uniforms.uAccent,
+        uShine: this.shade.material.uniforms.uShine,
       },
     }));
     mesh.renderOrder = SPARK_ORDER;
@@ -224,6 +230,11 @@ export class SpellStage {
     });
   }
 
+  /** The ground around the target lights up and settles again. */
+  _flare(uShine, shine) {
+    this.tween.add({ duration: FLARE_MS, ease: linear, onUpdate: (t) => { uShine.value = shine * (1 + 0.6 * (1 - t) ** 2); } });
+  }
+
   /**
    * Set the stage. Positions are live vectors: the lights keep following them.
    * @param {'spell'|'skill'|'support'} o.kind
@@ -231,19 +242,21 @@ export class SpellStage {
    */
   begin({ kind, caster, target, hands, up = CHEST, color, accent }) {
     const [onCaster, onBolt, onTarget] = this.lights;
-    const { darkness, sparks } = STAGES[kind];
+    const { darkness, sparks, shine } = STAGES[kind];
     const { uniforms } = this.sparks.material;
     onCaster.at = caster;
     onTarget.at = target;
     onCaster.strength = onBolt.strength = onTarget.strength = 0;
     uniforms.uColor.value.setHex(color, THREE.LinearSRGBColorSpace);
     uniforms.uAccent.value.setHex(accent, THREE.LinearSRGBColorSpace);
+    uniforms.uShine.value = shine;
     uniforms.uUp.value = up;
     uniforms.uCharge.value = 0;
     this.sparks.geometry.instanceCount = sparks;
     this._dimTo(darkness, DIM_MS);
     return {
       kind,
+      shine,
       /** Wind-up progress, 0..1, with the seconds it has lasted. */
       charge: (t, seconds) => {
         this.sparks.visible = true;
@@ -262,7 +275,11 @@ export class SpellStage {
         onCaster.strength = lerp(0.95, 0.5, t);
         onTarget.strength = lerp(0.5, 0.85, t);
       },
-      land: () => { onBolt.strength = 0; onTarget.strength = 1; },
+      land: () => {
+        onBolt.strength = 0;
+        onTarget.strength = 1;
+        if (kind === 'spell') this._flare(uniforms.uShine, shine);
+      },
       end: () => { this.sparks.visible = false; this._dimTo(0, RESTORE_MS); },
     };
   }

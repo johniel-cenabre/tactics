@@ -1,7 +1,11 @@
 // How attacks and skills look. Pure data read by the renderer; no rules here.
 
-/** How strongly all battle light shows, 0..1: strokes, glows, particles and lit ground. */
+/**
+ * How strongly battle light shows: strokes, glows, particles and lit ground.
+ * Damaging spells outshine everything else.
+ */
 export const LIGHT_STRENGTH = 0.6;
+export const SPELL_LIGHT_STRENGTH = 1.6;
 
 /** The neon each hero fights with, matching their look: main color and accent. */
 const DEFAULT_LIGHT = [0x2f9dff, 0x7a4dff];

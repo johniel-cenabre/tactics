@@ -8,7 +8,8 @@ import * as THREE from 'three';
 const INITIAL_ZOOM = 17;
 const PHONE_ZOOM = 12; // closer, so units stay big enough to tap
 const PHONE_SIDE = 520;
-const CAMERA_FOLLOW_LERP = 0.003;
+/** How far a walking unit gets ahead of the camera, in world units. */
+const FOLLOW_LAG = { close: 1.8, loose: 6 };
 const CAMERA_TWEEN_MS = 400;
 const CENTER_SKIP_DIST_SQ = 1.8 * 1.8;
 const ZOOM_MIN = 1;
@@ -110,13 +111,18 @@ export class CameraController {
     this.view.requestRender();
   }
 
-  /** Called each move-animation frame to keep the walking unit framed. */
-  follow(meshPosition) {
-    if (!this.followEnabled) return;
+  /**
+   * Called each frame of a walk to keep the unit framed. The camera catches up by the
+   * distance walked, so it behaves the same at any frame rate and game speed.
+   * @param {number} walked world units since the last call
+   * @param {'close'|'loose'} [how] close keeps the unit near the middle of the screen
+   */
+  follow(position, walked, how = 'loose') {
+    if (!this.followEnabled || this._cameraTween) return;
     let dist = this.camera.position.distanceTo(this.target);
     if (dist < 0.1) dist = INITIAL_ZOOM;
     this._orbitDir(this._zoomDir);
-    this.target.lerp(meshPosition, CAMERA_FOLLOW_LERP);
+    this.target.lerp(position, 1 - Math.exp(-walked / FOLLOW_LAG[how]));
     this._camScratch.copy(this._zoomDir).multiplyScalar(dist);
     this.camera.position.copy(this.target).add(this._camScratch);
     this.camera.lookAt(this.target);

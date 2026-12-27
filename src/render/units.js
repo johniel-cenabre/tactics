@@ -87,7 +87,7 @@ export class UnitRenderer {
     this.auras = new Auras(sceneView.scene);
     /** @type {Map<number, SpriteFigure>} */
     this.figures = new Map();
-    /** Optional camera-follow callback(position) set by the camera controller. */
+    /** Optional camera-follow callback(position, distance walked since the last call). */
     this.cameraFollow = null;
 
     this.borders = this._makeBorders();
@@ -596,13 +596,14 @@ export class UnitRenderer {
     });
     await flight;
     stage?.land();
-    this.fx.impact(aim.to, { color, scale: spell || skilled ? 1.2 : 1.1, alpha: stage ? 1 : BASIC_STRENGTH });
+    this.fx.impact(aim.to, { color, scale: spell ? 1.7 : skilled ? 1.2 : 1.1, alpha: stage ? 1 : BASIC_STRENGTH });
     if (skilled) {
       this.fx.lightBlow(look.style ?? 'stab', this._posOf(target), aim.dx, aim.dz, { color, accent });
       this.fx.ripple(aim.to, { color: accent, scale: 1.2 });
     } else if (spell) {
-      this.fx.ripple(aim.to, { color: accent, scale: 1.4 });
-      for (const c of [color, accent]) this.fx.burst(aim.to, { color: c, count: 3, spread: 0.9 });
+      this.fx.ripple(aim.to, { color: accent, scale: 1.7 });
+      for (const c of [color, accent]) this.fx.burst(aim.to, { color: c, count: 5, spread: 1.1 });
+      this.fx.shards(this._posOf(target), this.fx.screenAngle(aim.dx, aim.dz), { colors: [color, accent], count: 6 });
     } else if (!stage) this._slivers(this._posOf(target), aim, color, accent);
     if (look.bubbles) {
       this.fx.burst(aim.to, { color, count: 7, sprite: 'bubble' });
@@ -682,6 +683,7 @@ export class UnitRenderer {
     fig.stretch(1, 1);
     fig.lean = 0;
     let step = 0;
+    const last = points[0].clone();
     await this._perform(fig, () => this._run(duration, (t) => {
       const at = Math.min(tiles - 1e-6, t * tiles);
       const i = Math.floor(at);
@@ -693,7 +695,8 @@ export class UnitRenderer {
       step = footfall;
       // A light bounce between steps, fading in and out at the ends of the path.
       fig.lift = arc(footfall) * 0.06 * clamp01(3 * Math.min(at, tiles - at));
-      if (this.cameraFollow) this.cameraFollow(fig.position);
+      this.cameraFollow?.(fig.position, fig.position.distanceTo(last));
+      last.copy(fig.position);
     }, travelEase(tiles)));
     fig.position.copy(points[tiles]);
     this.updateBorders();
@@ -736,10 +739,12 @@ export class UnitRenderer {
     const look = skillLook(skill, unit.class);
     const basic = attackLook(unit.class);
     const onSelf = !target || (target.x === unit.x && target.y === unit.y);
-    const stage = this._stageFor(fig, onSelf ? null : target, look);
+    const stage = this._stageFor(fig, onSelf ? null : target, look), normal = this.fx.shine;
+    if (stage) this.fx.shine = stage.shine;
     try {
       await this._perform(fig, () => this._playSkill(fig, unit, target, { skill, look, basic, onSelf, stage, onHit }));
     } finally {
+      this.fx.shine = normal;
       stage?.end();
     }
   }

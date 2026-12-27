@@ -65,7 +65,6 @@ function main() {
   controller.setAnimator(renderer.animator);
 
   const camera = new CameraController(renderer.view, renderer.tween);
-  renderer.units.cameraFollow = (pos) => camera.follow(pos);
 
   // Outbound intent sink. Offline it applies locally; online it goes through the
   // netplay sender (apply locally + forward to the peer). `send` is the single
@@ -134,6 +133,8 @@ function main() {
   const recenter = ({ unit } = {}) => { if (unit) camera.centerOn(unit.x, unit.y); };
   bus.on('turnChanged', recenter);
   bus.on('playingStarted', recenter);
+  // Units that walk by themselves may go anywhere, so stay with them; your own go where you tapped.
+  renderer.units.cameraFollow = (pos, walked) => camera.follow(pos, walked, state.isHumanTurn() && !rally.controls() ? 'loose' : 'close');
 
   // Draft finished -> battle-start splash -> begin playing (unless the player left).
   let battleStartTimer = null;

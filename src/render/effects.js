@@ -83,6 +83,8 @@ export class Effects {
     this.tween = tween;
     this._free = Array.from({ length: SLOTS }, (_, i) => SLOTS - 1 - i);
     this._color = new THREE.Color();
+    /** How strongly light shows right now; UnitRenderer turns it up for spells. */
+    this.shine = LIGHT_STRENGTH;
 
     const quad = createSpriteQuad();
     const geo = new THREE.InstancedBufferGeometry();
@@ -164,7 +166,7 @@ export class Effects {
 
   /** Play a sprite for a while; `at(t)` returns { x, y, z, ...set options } per frame. */
   play(name, duration, at, { color, delay = 0 } = {}) {
-    const strength = GLOWING.has(name) && name !== 'puff' ? LIGHT_STRENGTH : 1; // dust is no light
+    const strength = GLOWING.has(name) && name !== 'puff' ? this.shine : 1; // dust is no light
     const start = () => {
       const s = this.sprite(name, { color });
       if (!s) return;
@@ -356,8 +358,9 @@ export class Effects {
     const dip = Math.sign(Math.cos(angle)) || 1;
     const tail = this.sprite('stab', { color: comet[0] });
     const halo = this.sprite('orb', { color: comet[1] });
-    const s = this.sprite(name, { color: GLOWING.has(name) ? color : undefined });
-    const shine = glow * LIGHT_STRENGTH;
+    const isLight = GLOWING.has(name);
+    const s = this.sprite(name, { color: isLight ? color : undefined });
+    const shine = glow * this.shine, own = isLight ? Math.max(1, this.shine) : 1;
     const sparkle = lerp(0.16, 0.08, glow); // share of the flight between two sparkles
     const ux = dx / (Math.hypot(dx, dz) || 1), uz = dz / (Math.hypot(dx, dz) || 1);
     let last = 0;
@@ -370,7 +373,7 @@ export class Effects {
           const up = CHEST + arc * 4 * t * (1 - t);
           onMove?.(x, y, z, up, t);
           const heading = angle + arc * (1 - 2 * t) * dip;
-          s?.set(x, y, z, { up, t: (t * 3) % 1, roll: spin ? t * spin : heading, scale: 0.9 * scale });
+          s?.set(x, y, z, { up, t: (t * 3) % 1, roll: spin ? t * spin : heading, scale: 0.9 * scale, alpha: own });
           const reach = Math.min(1, t * 5); // the tail grows out of the hand
           halo?.set(x, y, z, { up, t: (t * 5) % 1, scale: 1.3 + 0.1 * Math.sin(t * 40), alpha: 0.6 * shine });
           tail?.set(x - ux * 0.75 * reach, y, z - uz * 0.75 * reach, { up, t: 0.35, roll: heading, scale: 0.4 + 0.75 * reach, stretch: 0.9, alpha: shine });
