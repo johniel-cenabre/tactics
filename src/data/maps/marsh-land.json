@@ -871,17 +871,6 @@
     },
     {
       "player": 2,
-      "class": "shaman",
-      "level": 1,
-      "x": 1,
-      "y": 7,
-      "facing": {
-        "dx": 1,
-        "dy": 0
-      }
-    },
-    {
-      "player": 2,
       "class": "necromancer",
       "level": 1,
       "x": 0,

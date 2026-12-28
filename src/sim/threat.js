@@ -2,7 +2,7 @@
 // weapon range from there.
 
 import { getReachable, getTilesInManhattanRange, hasLineOfSight } from '../world/grid.js';
-import { getEffectiveStat } from './unit.js';
+import { moveTiles } from './unit.js';
 
 /** @returns {Set<number>} tile keys */
 export function strikeZone(state, unit) {
@@ -10,7 +10,7 @@ export function strikeZone(state, unit) {
   const range = unit.range ?? 1;
   const zone = new Set();
   const occupied = new Set(state.getLivingUnits().filter((u) => u !== unit).map((u) => state.tileKey(u.x, u.y)));
-  const reachable = getReachable(world, unit.x, unit.y, getEffectiveStat(unit, 'agi'), state.units, unit);
+  const reachable = getReachable(world, unit.x, unit.y, moveTiles(unit), state.units, unit);
   reachable.forEach((_, from) => {
     if (occupied.has(from)) return; // cannot stop there
     const x = from % world.w, y = (from / world.w) | 0;

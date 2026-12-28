@@ -7,9 +7,10 @@
 // the rally or taking a unit out therefore applies from that unit's next turn.
 
 import {
-  endTurnWithFacing, farthestUnoccupiedOnPath, getReachableTiles, moveIntent, occupiedKeys, pathToNearestTarget, unitAgiMoves,
+  endTurnWithFacing, farthestUnoccupiedOnPath, getReachableTiles, moveIntent, occupiedKeys, pathToNearestTarget,
 } from '../ai/helpers.js';
 import { distanceField } from '../ai/positions.js';
+import { moveTiles } from '../sim/unit.js';
 import { isWalkable } from '../world/grid.js';
 
 const BEAT_MS = 240; // a short pause so each step can be followed
@@ -197,7 +198,7 @@ export class Rally {
     const taken = occupiedKeys(state, unit.id);
     const free = tiles.filter((t) => !taken.has(state.tileKey(t.gx, t.gy)));
     const route = pathToNearestTarget(state, unit, free);
-    const toward = route && farthestUnoccupiedOnPath(route.path, unitAgiMoves(unit), taken, state.world);
+    const toward = route && farthestUnoccupiedOnPath(route.path, moveTiles(unit), taken, state.world);
     if (toward) return toward;
     // The way is blocked for now: get as close as possible.
     const left = (t) => field[state.tileKey(t.gx, t.gy)];

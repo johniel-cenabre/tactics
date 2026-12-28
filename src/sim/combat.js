@@ -33,11 +33,18 @@ export function directionalMultiplier(attacker, victim) {
   return FACING_SIDE_MULT;
 }
 
+/** How hard a unit is to hit: an attacker whose DEX reaches this never misses. */
+export function evasion(unit) {
+  return Math.max(0.001, getEffectiveStat(unit, 'agi') + getEffectiveStat(unit, 'luk') * 0.3);
+}
+
+function rollToHit(attacker, target, rng) {
+  return rng.next() * evasion(target) <= getEffectiveStat(attacker, 'dex') * directionalMultiplier(attacker, target);
+}
+
 /** Roll a single basic-attack strike outcome. */
 export function computeStrikeOutcome(attacker, target, rng) {
-  const evasionMax = getEffectiveStat(target, 'agi') * 0.7 + getEffectiveStat(target, 'luk') * 0.3;
-  const evasionRoll = rng.next() * Math.max(0.001, evasionMax);
-  const isHit = evasionRoll <= getEffectiveStat(attacker, 'dex') * directionalMultiplier(attacker, target);
+  const isHit = rollToHit(attacker, target, rng);
   let damage = 0;
   if (isHit) {
     const raw =
@@ -105,9 +112,7 @@ export function applyDamage(ctx, opts) {
   if (opts.preHit !== undefined) {
     isHit = opts.preHit;
   } else if (!isSelfDamage && !opts.isSpell) {
-    const evasionMax = getEffectiveStat(victim, 'agi') * 0.7 + getEffectiveStat(victim, 'luk') * 0.3;
-    const evasionRoll = ctx.rng.next() * Math.max(0.001, evasionMax);
-    isHit = evasionRoll <= getEffectiveStat(attacker, 'dex') * directionalMultiplier(attacker, victim);
+    isHit = rollToHit(attacker, victim, ctx.rng);
   }
 
   if (isHit) {

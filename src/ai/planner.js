@@ -13,7 +13,7 @@ import { mayUseStatus } from './status-rules.js';
 import {
   attackIntent, attackMultiplierFrom, endTurnWithFacing, getReachableTiles, hpRatio,
   livingAllies, livingEnemies, manhattan, moveIntent, skillIntent, turnsLeft,
-  BUFF_KEYS, DEBUFF_KEYS, PERMANENT_DEBUFF_KEYS, HEAL_HP_RATIO_THRESHOLD, RELIABLE_HIT_CHANCE,
+  BUFF_KEYS, DEBUFF_KEYS, PERMANENT_DEBUFF_KEYS, SUMMON_KEYS, HEAL_HP_RATIO_THRESHOLD, RELIABLE_HIT_CHANCE,
 } from './helpers.js';
 import { FACING_BACK_MULT } from '../sim/combat.js';
 import { getAvailableSkills } from '../sim/skills.js';
@@ -57,7 +57,7 @@ export function planTurn(state, unit, { weighs }) {
     const habit = decidePlayingIntent(state, unit);
     const acts = habit?.type === 'attack' || habit?.type === 'skill';
     const careful = weighs || places.levelsUp(resting.tile);
-    if (acts && (!careful || isStatusSkill(state, unit, habit))) return habit;
+    if (acts && (!careful || isSupportSkill(state, unit, habit))) return habit;
 
     const plan = planFor((a) => (acts ? a.damages : careful || a.basic));
     if (pays(plan)) return firstStep(unit, plan, here);
@@ -66,10 +66,10 @@ export function planTurn(state, unit, { weighs }) {
   return endTurnWithFacing(state, unit);
 }
 
-function isStatusSkill(state, unit, intent) {
+function isSupportSkill(state, unit, intent) {
   if (intent.type !== 'skill') return false;
   const { effectKey } = getAvailableSkills(state, unit)[intent.skillIndex];
-  return BUFF_KEYS.has(effectKey) || DEBUFF_KEYS.has(effectKey) || PERMANENT_DEBUFF_KEYS.has(effectKey);
+  return [BUFF_KEYS, DEBUFF_KEYS, PERMANENT_DEBUFF_KEYS, SUMMON_KEYS].some((keys) => keys.has(effectKey));
 }
 
 /** Carry out a plan one intent at a time; the action is re-planned after walking. */

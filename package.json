@@ -9,6 +9,7 @@
     "preview": "npm run build && npx serve . -p 3000",
     "sprites": "npm install --prefix scripts/sprites --no-audit --no-fund && npm run --prefix scripts/sprites build",
     "win-rates": "node scripts/ai/class-win-rates.mjs",
+    "balance": "node scripts/balance/run.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

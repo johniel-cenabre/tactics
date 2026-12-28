@@ -3,7 +3,7 @@ import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
 import { AI_DIFFICULTY_OPTIONS, DEFAULT_AI_DIFFICULTY } from '../../data/ai-config.js';
 import { AI_DRAFT_PREFERENCE_OPTIONS } from '../../data/draft-config.js';
-import { DEFAULT_SETTINGS, DEV_MODE, MAX_UNITS_PER_ARMY } from '../../config.js';
+import { DEFAULT_SETTINGS, DEV_MODE, MAX_UNITS_PER_ARMY, turnLimit } from '../../config.js';
 import { assetUrl } from '../../core/asset-url.js';
 import { icon } from '../icons.js';
 
@@ -38,7 +38,11 @@ class ModeSelect extends SignalWatcher(LitElement) {
   }
 
   _setMode(m) { this.mode = m; this.requestUpdate(); }
-  _upd(key, value) { this.form = { ...this.form, [key]: value }; this.requestUpdate(); }
+  _upd(key, value) {
+    this.form = { ...this.form, [key]: value };
+    if (key === 'numUnits') this.form.maxTurns = turnLimit(value);
+    this.requestUpdate();
+  }
 
   _play() {
     if (this.mode === 'story') { actions.openStorySelect(); return; }

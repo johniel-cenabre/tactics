@@ -34,18 +34,20 @@ export const damageEffects = {
   berserk(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    ctx.damage(t, Math.max(1, Math.floor(getEff(u, 'str') * 0.8 - getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    ctx.damage(t, Math.max(1, Math.floor(getEff(u, 'str') - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2))));
     ctx.damage(u, 3, { selfCost: true });
   },
 
   drain(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const dHp = Math.max(1, Math.ceil(getEff(u, 'int') * 0.6 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3)));
-    const dMp = Math.max(1, Math.ceil(getEff(u, 'int') * 0.3 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3)));
+    const armor = getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3;
+    const dHp = Math.max(1, Math.ceil(getEff(u, 'int') * 0.7 - armor));
+    const dMp = Math.min(t.mp, Math.max(1, Math.ceil(getEff(u, 'int') * 0.4 - armor)));
     ctx.damage(t, dHp, { spell: true });
-    ctx.damage(u, dHp + dMp, { heal: true });
-    t.mp = Math.max(1, (t.mp || 0) - dMp);
+    ctx.damage(u, dHp, { heal: true });
+    t.mp -= dMp;
+    u.mp = Math.min(u.maxMp, u.mp + dMp);
     ctx.statText(u.x, u.y, `+${dHp} HP and +${dMp} MP`, true);
     ctx.statText(t.x, t.y, `-${dHp} HP and -${dMp} MP`, false);
   },

@@ -2,7 +2,7 @@
 // knockback resolution, and world<->tile coordinate mapping. No THREE, no DOM.
 
 import { TileType } from './tile-types.js';
-import { TILE_SIZE, MIN_REACHABLE_MOVES } from '../config.js';
+import { TILE_SIZE } from '../config.js';
 
 const tileKey = (world, x, y) => y * world.w + x;
 
@@ -76,17 +76,8 @@ export function hasLineOfSight(world, ax, ay, bx, by) {
   return true;
 }
 
-export function hasActiveTempAgiDebuff(unit) {
-  return !!unit?.tempDebuffs?.some((e) => e.agi > 0);
-}
-
 /** BFS flood-fill of reachable tiles. Returns Map<tileKey, distance>. */
 export function getReachable(world, startX, startY, maxMoves, units, movingUnit) {
-  if (movingUnit && hasActiveTempAgiDebuff(movingUnit)) {
-    maxMoves = Math.max(0, maxMoves);
-  } else {
-    maxMoves = Math.max(MIN_REACHABLE_MOVES, maxMoves);
-  }
   const dist = new Map();
   dist.set(tileKey(world, startX, startY), 0);
   const queue = [{ x: startX, y: startY, d: 0 }];

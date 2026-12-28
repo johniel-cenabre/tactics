@@ -882,7 +882,7 @@
     },
     {
       "player": 2,
-      "class": "ghoul",
+      "class": "vampire",
       "level": 1,
       "x": 4,
       "y": 16,
@@ -893,7 +893,7 @@
     },
     {
       "player": 2,
-      "class": "assassin",
+      "class": "amazon",
       "level": 1,
       "x": 5,
       "y": 16,

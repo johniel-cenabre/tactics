@@ -3,7 +3,7 @@
 // turn-limit center rush, and level-2 base leveling.
 
 import { getAvailableSkills, getSkillTargetTiles } from '../sim/skills.js';
-import { getEffectiveStat, facingToward } from '../sim/unit.js';
+import { getEffectiveStat, facingToward, moveTiles } from '../sim/unit.js';
 import { strikesTwice } from '../sim/temp-effects.js';
 import { mayUseStatus } from './status-rules.js';
 import { getPath } from '../world/grid.js';
@@ -25,7 +25,6 @@ import {
   livingEnemies,
   livingAllies,
   occupiedKeys,
-  unitAgiMoves,
   getReachableTiles,
   effectiveRange,
   isRangedUnitForAi,
@@ -277,7 +276,7 @@ function postAttackMove(state, unit, ctx) {
     tl,
   } = ctx;
   const { world } = state;
-  const moves = unitAgiMoves(unit);
+  const moves = moveTiles(unit);
   const reachableKeys = new Set(reachableTiles.map((t) => state.tileKey(t.gx, t.gy)));
 
   if (isRangedAi && enemies.length && state.powerups.size > 0) {

@@ -2,6 +2,8 @@
 // (see sim/skills.js) and mutates units via ctx helpers. "Permanent" steals
 // mutate base stats; temporary ones go through ctx.buff/ctx.debuff and stack.
 
+import { effectTotal } from '../temp-effects.js';
+
 export const buffEffects = {
   brave(ctx) {
     const { u } = ctx;
@@ -34,7 +36,7 @@ export const buffEffects = {
   weaken(ctx) {
     const { u, t } = ctx;
     if (!t) return;
-    const dVal = 1;
+    const dVal = 2;
     t.vit = Math.max(1, (t.vit || 0) - dVal); u.vit = (u.vit || 0) + dVal;
     ctx.statText(t.x, t.y, `-${dVal} VIT`, false); ctx.statText(u.x, u.y, `+${dVal} VIT`, true);
   },
@@ -72,7 +74,7 @@ export const buffEffects = {
   hex(ctx) {
     const { u, t } = ctx;
     if (!t) return;
-    const dVal = 1;
+    const dVal = 2;
     t.int = Math.max(1, (t.int || 0) - dVal); u.int = (u.int || 0) + dVal;
     ctx.statText(t.x, t.y, `-${dVal} INT`, false); ctx.statText(u.x, u.y, `+${dVal} INT`, true);
   },
@@ -145,7 +147,7 @@ export const buffEffects = {
   gaze(ctx) {
     const { u, t } = ctx;
     if (!t) return;
-    const dVal = 1;
+    const dVal = 2;
     ctx.debuff(t, { agi: dVal, vit: dVal }, 4);
     ctx.buff(u, { agi: dVal, vit: dVal }, 4);
     ctx.statText(t.x, t.y, `-${dVal} AGI, -${dVal} VIT`, false);
@@ -172,7 +174,7 @@ export const buffEffects = {
   bash(ctx) {
     const { t } = ctx;
     if (!t) return;
-    const dVal = t.agi;
+    const dVal = t.agi + effectTotal(t.tempBuffs, 'agi');
     ctx.debuff(t, { agi: dVal }, 3);
     ctx.statText(t.x, t.y, `-${dVal} AGI`, false);
   },

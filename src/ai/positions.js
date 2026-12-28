@@ -6,7 +6,8 @@ import { AI_WEIGHTS as W } from '../data/ai-config.js';
 import { hasLineOfSight, getReachable, isWalkable } from '../world/grid.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 import { strongestHit, usableSkills } from './forecast.js';
-import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft, unitAgiMoves } from './helpers.js';
+import { moveTiles } from '../sim/unit.js';
+import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft } from './helpers.js';
 
 const FAR = 99; // turns of walking when there is no way through
 const fields = new WeakMap(); // world → Map(goal key → distances)
@@ -37,14 +38,14 @@ export function distanceField(world, goals) {
 /** Turns the unit needs to walk from a tile to the goal of a distance field. */
 export function turnsToWalk(state, unit, field, tile) {
   const d = field[state.tileKey(tile.gx, tile.gy)];
-  return d === Infinity ? FAR : d / Math.max(1, unitAgiMoves(unit));
+  return d === Infinity ? FAR : d / Math.max(1, moveTiles(unit));
 }
 
 /** An enemy's next turn: where it can strike and how hard it would hit this unit. */
 function threatOf(state, enemy, unit) {
   const { world } = state;
   const hit = strongestHit(enemy, unit, usableSkills(state, enemy).filter((s) => s.target === 'enemy'));
-  const moves = unitAgiMoves(enemy);
+  const moves = moveTiles(enemy);
   const reach = getReachable(world, enemy.x, enemy.y, moves, state.units, enemy);
   const { range } = hit;
   return {
@@ -73,7 +74,7 @@ export class PositionScorer {
     this.caution = playsSafe(state) ? aims.caution : 0;
     this.enemies = livingEnemies(state, unit);
     this.allies = livingAllies(state, unit);
-    this.moves = Math.max(1, unitAgiMoves(unit));
+    this.moves = Math.max(1, moveTiles(unit));
     this.threats = this.enemies.map((e) => threatOf(state, e, unit));
     // Alone in front, every enemy in reach picks this unit; in company they must choose.
     for (const t of this.threats) {
@@ -147,7 +148,7 @@ export class PositionScorer {
 
   /** Could this ally strike whoever attacks a unit on the tile? */
   _backs(ally, tile) {
-    return manhattan(ally.x, ally.y, tile.gx, tile.gy) <= unitAgiMoves(ally) + (ally.range ?? 1);
+    return manhattan(ally.x, ally.y, tile.gx, tile.gy) <= moveTiles(ally) + (ally.range ?? 1);
   }
 
   /** Everything about a tile except danger. */

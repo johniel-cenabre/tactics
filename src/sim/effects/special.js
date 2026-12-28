@@ -3,9 +3,9 @@
 
 export const specialEffects = {
   poison(ctx) {
-    const { t, getEff } = ctx;
+    const { u, t, getEff } = ctx;
     if (!t) return;
-    const poisonVal = Math.max(1, Math.floor(getEff(t, 'luk') * 0.4 - getEff(t, 'luk') * 0.2));
+    const poisonVal = Math.max(1, Math.ceil(getEff(u, 'luk') * 0.4 - getEff(t, 'luk') * 0.1));
     ctx.debuff(t, { poison: poisonVal }, 3);
     ctx.statText(t.x, t.y, `${poisonVal} poison for 2 turns`, false);
   },

@@ -3,58 +3,19 @@
 // Rerun after changing class stats or skills:  npm run win-rates [matches]
 
 import { writeFileSync } from 'node:fs';
-import { decideIntent } from '../../src/ai/planner.js';
-import { endTurnWithFacing, pickSpreadPlacementTile } from '../../src/ai/helpers.js';
-import { createSettings } from '../../src/config.js';
-import { EventBus } from '../../src/core/events.js';
+import { DEFAULT_SETTINGS } from '../../src/config.js';
 import { Rng } from '../../src/core/rng.js';
 import { CLASS_KEYS } from '../../src/data/classes.js';
-import { GameController } from '../../src/sim/commands.js';
-import { GameState } from '../../src/sim/state.js';
-import { createUnit } from '../../src/sim/unit.js';
-import { createWorld, getBaseTiles, sortTilesByDistanceToCenter } from '../../src/world/worldgen.js';
+import { playMatch } from './match.mjs';
 
 const matches = Number(process.argv[2]) || 1500;
 const OUT = new URL('../../src/data/class-win-rates.js', import.meta.url);
 
-/** Attack damage lands from the animation callback, so stand in for the renderer. */
-const instantStrikes = { animateAttack: async (_u, _t, strikes, onStrike) => strikes.forEach((_, i) => onStrike(i)) };
-
-async function playMatch(seed) {
-  const state = new GameState({ seed });
-  const bus = new EventBus();
-  const controller = new GameController(state, bus);
-  controller.setAnimator(instantStrikes);
-  state.gameMode = 'cvcpu';
-  state.aiDifficulty = 'hard';
-  state.settings = createSettings();
-  const { gridW: w, gridH: h, centerPlazaRadius, draftPicksPerPlayer } = state.settings;
-  state.world = createWorld({ w, h, centerPlazaRadius, seed });
-
-  const lineUp = new Rng(seed * 7 + 1).shuffle([...CLASS_KEYS]).slice(0, draftPicksPerPlayer * 2);
-  lineUp.forEach((classKey, i) => {
-    const player = (i % 2) + 1;
-    const taken = new Set(state.units.map((u) => state.tileKey(u.x, u.y)));
-    const tiles = sortTilesByDistanceToCenter(state.world, getBaseTiles(state.world, player, taken));
-    const { gx: x, gy: y } = pickSpreadPlacementTile(state, player, tiles);
-    state.addUnit(createUnit({ id: state.ids.next(), player, classKey, x, y }));
-  });
-
-  let winner = null;
-  bus.on('gameOver', (e) => { winner = e.winner; });
-  controller.startPlaying();
-  while (state.phase === 'playing') {
-    const unit = state.getActiveUnit();
-    const done = state.hasMoved && state.hasAttacked;
-    await controller.dispatch(!unit || unit.hp <= 0 ? { type: 'endTurn' }
-      : done ? endTurnWithFacing(state, unit) : decideIntent(state, unit));
-  }
-  return { lineUp, winner };
-}
-
 const played = {}, won = {};
 for (let seed = 1; seed <= matches; seed++) {
-  const { lineUp, winner } = await playMatch(seed);
+  const lineUp = new Rng(seed * 7 + 1).shuffle([...CLASS_KEYS]).slice(0, DEFAULT_SETTINGS.draftPicksPerPlayer * 2);
+  const armies = [0, 1].map((side) => lineUp.filter((_, i) => i % 2 === side));
+  const { winner } = await playMatch({ armies, seed });
   if (!winner) continue;
   lineUp.forEach((k, i) => {
     played[k] = (played[k] || 0) + 1;

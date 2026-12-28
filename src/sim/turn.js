@@ -3,7 +3,7 @@
 // checks. Emits events; the controller sequences animations around them.
 
 import { getEffectiveStat } from './unit.js';
-import { countDownEffects, effectTotal } from './temp-effects.js';
+import { countDownEffects, effectTotal, onLoan } from './temp-effects.js';
 import { TileType } from '../world/tile-types.js';
 import { getCenterTiles } from '../world/worldgen.js';
 import { buildInitiativeOrder, handleUnitDeath } from './summon.js';
@@ -15,8 +15,10 @@ export function levelUpUnit(ctx, unit) {
   const hpRatio = unit.maxHp > 0 ? unit.hp / unit.maxHp : 1;
   unit.level += 1;
   const boost = (v) => Math.max(1, Math.ceil(v * 1.1));
-  unit.maxHp = boost(unit.maxHp);
-  unit.maxMp = boost(unit.maxMp);
+  for (const key of ['maxHp', 'maxMp']) {
+    const loan = onLoan(unit, key);
+    unit[key] = boost(unit[key] - loan) + loan;
+  }
   unit.hp = Math.max(1, Math.min(unit.maxHp, Math.ceil(hpRatio * unit.maxHp)));
   unit.mp = Math.max(1, Math.min(unit.maxMp, Math.ceil(hpRatio * unit.maxMp)));
   unit.str = boost(unit.str);
@@ -40,9 +42,12 @@ export function endTurn(ctx) {
   const currentUnit = state.getActiveUnit();
   if (currentUnit) countDownEffects(currentUnit);
   if (currentUnit && currentUnit.hp > 0) {
-    const regen = Math.ceil(getEffectiveStat(currentUnit, 'int') * 0.15);
-    currentUnit.mp = Math.min(currentUnit.maxMp, currentUnit.mp + regen);
-    ctx.emit('unitStatsChanged', { unit: currentUnit });
+    // 0.15 MP per INT, counted in hundredths: what does not make a whole MP waits for the next turn.
+    const owed = (currentUnit.mpOwed ?? 0) + getEffectiveStat(currentUnit, 'int') * 15;
+    currentUnit.mpOwed = owed % 100;
+    currentUnit.mp = Math.min(currentUnit.maxMp, currentUnit.mp + Math.floor(owed / 100));
+    // HP can only have gone down here because a buff ran out, which is no hit.
+    ctx.emit('unitStatsChanged', { unit: currentUnit, selfCost: true });
   }
   if (currentUnit && currentUnit.hp > 0) {
     const gx = currentUnit.x;

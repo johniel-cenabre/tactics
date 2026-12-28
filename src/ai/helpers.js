@@ -1,14 +1,13 @@
 // Shared playing-phase AI utilities: pathing heuristics, combat estimates, and
 // tile scoring. Pure functions over GameState so they are testable headlessly.
 
-import { MIN_REACHABLE_MOVES } from '../config.js';
 import {
   getReachable, getPath, getPathToNearestOfTargets,
-  hasLineOfSight, hasActiveTempAgiDebuff, isWalkable,
+  hasLineOfSight, isWalkable,
 } from '../world/grid.js';
-import { getEffectiveStat, facingToward } from '../sim/unit.js';
+import { getEffectiveStat, facingToward, moveTiles } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
-import { directionalMultiplier } from '../sim/combat.js';
+import { directionalMultiplier, evasion } from '../sim/combat.js';
 import { strikesTwice } from '../sim/temp-effects.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 
@@ -77,14 +76,9 @@ export function occupiedKeys(state, excludeUnitId = null) {
   return keys;
 }
 
-export function unitAgiMoves(unit) {
-  const eff = getEffectiveStat(unit, 'agi');
-  return hasActiveTempAgiDebuff(unit) ? Math.max(0, eff) : Math.max(MIN_REACHABLE_MOVES, eff);
-}
-
 export function getReachableTiles(state, unit) {
   const { world } = state;
-  const moves = unitAgiMoves(unit);
+  const moves = moveTiles(unit);
   const map = getReachable(world, unit.x, unit.y, moves, state.units, unit);
   const occupied = occupiedKeys(state, unit.id);
   const tiles = [];
@@ -120,10 +114,7 @@ export function estimateBasicDamage(attacker, target) {
 }
 
 export function estimateHitChance(attacker, target) {
-  const evasionMax =
-    getEffectiveStat(target, 'agi') * 0.7 + getEffectiveStat(target, 'luk') * 0.3;
-  const dex = getEffectiveStat(attacker, 'dex');
-  return Math.min(1, dex / Math.max(0.001, evasionMax));
+  return Math.min(1, getEffectiveStat(attacker, 'dex') / evasion(target));
 }
 
 /** Flanking damage multiplier for an attacker standing at (gx, gy) hitting target. */
@@ -239,7 +230,7 @@ export function tileThreatScore(world, gx, gy, enemies, selfFacing = null) {
       score += 2 * mult;
       continue;
     }
-    const reach = r + Math.max(1, getEffectiveStat(e, 'agi'));
+    const reach = r + Math.max(1, moveTiles(e));
     if (d <= reach) score += 1;
   }
   return score;
@@ -527,7 +518,7 @@ export function moveTowardTargets(state, unit, targets, reachableTiles, occupied
     const tile = bestAttackingTile(state, unit, reachableTiles.filter((t) => goals.has(state.tileKey(t.gx, t.gy))));
     if (tile) return moveIntent(unit, tile.gx, tile.gy);
   }
-  const moves = unitAgiMoves(unit);
+  const moves = moveTiles(unit);
   const result = pathToNearestTarget(state, unit, targets);
   if (result) {
     const toward = farthestUnoccupiedOnPath(result.path, moves, occupied, world);
@@ -558,7 +549,7 @@ export function centerAndBaseTiles(state, unit, occupied) {
 export function attemptMoveWithinAttackRange(state, unit, attackRange, enemies, reachableTiles) {
   const { world } = state;
   if (!enemies.length || !reachableTiles.length) return null;
-  const moves = unitAgiMoves(unit);
+  const moves = moveTiles(unit);
   const occupied = new Set();
   for (const u of state.units) {
     if (u.hp > 0) occupied.add(state.tileKey(u.x, u.y));

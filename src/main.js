@@ -4,7 +4,7 @@
 // this file only connects the pieces — no game rules live here.
 
 import { EventBus } from './core/events.js';
-import { createSettings, DEFAULT_SETTINGS, MAX_UNITS_PER_ARMY } from './config.js';
+import { createSettings, DEFAULT_SETTINGS, MAX_UNITS_PER_ARMY, SHORT_MAP, turnLimit } from './config.js';
 import { GameState } from './sim/state.js';
 import { GameController } from './sim/commands.js';
 import { createWorld } from './world/worldgen.js';
@@ -210,12 +210,13 @@ function main() {
     }
 
     const isShort = (cfg.mode === 'pvp' || cfg.mode === 'online') && cfg.mapMode === 'short';
+    const armySize = Math.min(cfg.numUnits || DEFAULT_SETTINGS.draftPicksPerPlayer, MAX_UNITS_PER_ARMY);
     state.settings = createSettings({
       gridW: isShort ? 27 : (cfg.gridW || DEFAULT_SETTINGS.gridW),
       gridH: isShort ? 15 : (cfg.gridH || DEFAULT_SETTINGS.gridH),
       centerPlazaRadius: isShort ? 0.35 : (cfg.centerPlazaRadius || DEFAULT_SETTINGS.centerPlazaRadius),
-      maxTurns: isShort ? 100 : (cfg.maxTurns || DEFAULT_SETTINGS.maxTurns),
-      draftPicksPerPlayer: Math.min(cfg.numUnits || DEFAULT_SETTINGS.draftPicksPerPlayer, MAX_UNITS_PER_ARMY),
+      maxTurns: isShort ? turnLimit(armySize, SHORT_MAP.maxTurns) : (cfg.maxTurns || turnLimit(armySize)),
+      draftPicksPerPlayer: armySize,
       moveDurationMs: cfg.moveDurationMs != null ? cfg.moveDurationMs : DEFAULT_SETTINGS.moveDurationMs,
     });
 

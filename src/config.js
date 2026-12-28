@@ -5,8 +5,9 @@
 export const TILE_SIZE = 0.95;
 export const BASE_HEIGHT = 0.35;
 
-/** Minimum tiles a unit can move in one turn (waived by an active AGI debuff). */
-export const MIN_REACHABLE_MOVES = 4;
+/** Tiles a unit can walk in one turn: the same start for everyone, plus a share of its AGI. */
+export const BASE_MOVES = 4;
+export const MOVES_PER_AGI = 0.4;
 
 /** Each hero can be drafted once, so two full armies have to fit the roster. */
 export const MAX_UNITS_PER_ARMY = 12;
@@ -28,6 +29,17 @@ export const SHORT_MAP = {
   centerPlazaRadius: 0.35,
   maxTurns: 100,
 };
+
+const TURNS_PER_EXTRA_UNIT = 20;
+
+/**
+ * Unit turns before time runs out. The limit counts every unit's turn, so armies above
+ * the standard size get more of them; otherwise each hero would act fewer times.
+ * @param {number} [standard] the limit for a standard army on this map
+ */
+export function turnLimit(armySize, standard = DEFAULT_SETTINGS.maxTurns) {
+  return standard + Math.max(0, armySize - DEFAULT_SETTINGS.draftPicksPerPlayer) * TURNS_PER_EXTRA_UNIT;
+}
 
 export const DEV_MODE =
   typeof window !== 'undefined' &&

@@ -70,7 +70,7 @@ export const STAGES = [
     classPool: {
       allow: ['knight', 'mage', 'monk', 'hunter', 'lancer', 'assassin', 'ranger', 'paladin'],
     },
-    maxTurns: 80,
+    maxTurns: 90,
     objectives: {
       win: [{ type: 'eliminate' }],
       lose: [],
@@ -100,7 +100,7 @@ export const STAGES = [
     classPool: {
       allow: ['knight', 'monk', 'lancer', 'hunter', 'assassin', 'samurai', 'werewolf', 'ranger'],
     },
-    maxTurns: 60,
+    maxTurns: 65,
     objectives: {
       win: [{ type: 'boss', tag: 'boss' }],
       lose: [],
@@ -160,7 +160,7 @@ export const STAGES = [
     classPool: {
       allow: ['knight', 'mage', 'monk', 'lancer', 'hunter', 'assassin', 'paladin', 'samurai', 'ranger', 'ninja'],
     },
-    maxTurns: 70,
+    maxTurns: 75,
     objectives: {
       win: [
         { type: 'boss', tag: 'boss' },
@@ -178,7 +178,7 @@ export const STAGES = [
     classPool: {
       allow: ['mage', 'witch', 'shaman', 'oracle', 'exorcist', 'alchemist', 'ranger', 'hunter', 'assassin', 'ninja'],
     },
-    maxTurns: 60,
+    maxTurns: 65,
     objectives: {
       win: [{
         type: 'reach',
@@ -211,7 +211,7 @@ export const STAGES = [
     map: ironThrone,
     maxPlayerUnits: 7,
     classPool: {},
-    maxTurns: 100,
+    maxTurns: 130,
     objectives: {
       win: [
         { type: 'eliminate' },

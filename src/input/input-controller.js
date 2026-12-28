@@ -10,7 +10,7 @@
 
 import { pointerToNdc, createTilePicker } from './raycast.js';
 import { getReachable, getTilesInManhattanRange, hasLineOfSight } from '../world/grid.js';
-import { getEffectiveStat } from '../sim/unit.js';
+import { moveTiles } from '../sim/unit.js';
 import { getAvailableSkills, getSkillTargetTiles, getSkillRangeTiles } from '../sim/skills.js';
 import { cardinalFacingsForUnit, endTurnWithFacing, facingHighlightTiles } from '../ai/helpers.js';
 import { describeAction } from '../ui/describe-action.js';
@@ -136,7 +136,7 @@ export class InputController {
     const { world } = this.state;
     const tiles = [];
     if (!this.state.hasMoved) {
-      const reachable = getReachable(world, unit.x, unit.y, getEffectiveStat(unit, 'agi'), this.state.units, unit);
+      const reachable = getReachable(world, unit.x, unit.y, moveTiles(unit), this.state.units, unit);
       reachable.forEach((d, k) => {
         if (d === 0) return;
         tiles.push({ gx: k % world.w, gy: (k / world.w) | 0 });

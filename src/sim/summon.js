@@ -10,6 +10,7 @@ import { CLASS_LOOK } from '../data/class-look.js';
 import { CLASS_SKILLS } from '../data/skills.js';
 import { isWalkable } from '../world/grid.js';
 import { getEffectiveStat } from './unit.js';
+import { onLoan } from './temp-effects.js';
 import { recordClassKill } from './records.js';
 
 export function buildInitiativeOrder(state) {
@@ -113,15 +114,17 @@ export function reanimateDeadUnit(ctx, summoner, deadUnit) {
   const appearanceClass = deadUnit.class && CLASS_KEYS.includes(deadUnit.class) ? deadUnit.class : 'knight';
   const hairColor = deadUnit.hairColor != null ? deadUnit.hairColor : (CLASS_LOOK[appearanceClass] || CLASS_LOOK.knight).hair;
   const q = (v) => Math.max(1, Math.floor(((v || 0) * 6) / 7));
+  const maxHp = q(deadUnit.maxHp - onLoan(deadUnit, 'maxHp'));
+  const maxMp = q(deadUnit.maxMp - onLoan(deadUnit, 'maxMp'));
   const stats = {
     name: 'Reanimated ' + deadUnit.name,
     class: appearanceClass,
     hairColor,
     level: deadUnit.level,
-    hp: q(deadUnit.maxHp),
-    maxHp: q(deadUnit.maxHp),
-    mp: q(deadUnit.maxMp),
-    maxMp: q(deadUnit.maxMp),
+    hp: maxHp,
+    maxHp,
+    mp: maxMp,
+    maxMp,
     str: q(deadUnit.str),
     agi: q(deadUnit.agi),
     vit: q(deadUnit.vit),

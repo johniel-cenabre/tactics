@@ -20,7 +20,7 @@ export const CLASS_SKILLS = {
     { name: 'Chakra', description: 'Heal HP for both ally and self.', cost: 8, target: 'ally', range: 4, level: 3, effectKey: 'chakra' },
   ],
   ghoul: [
-    { name: 'Weaken', description: 'Steal 1 VIT from an enemy.', cost: 3, target: 'enemy', range: 1, level: 2, effectKey: 'weaken' },
+    { name: 'Weaken', description: 'Steal 2 VIT from an enemy.', cost: 3, target: 'enemy', range: 1, level: 2, effectKey: 'weaken' },
     { name: 'Feast', description: 'Deal STR-based damage to enemy and heal self.', cost: 4, target: 'enemy', range: 1, level: 3, effectKey: 'feast' },
   ],
   lancer: [
@@ -40,8 +40,8 @@ export const CLASS_SKILLS = {
     { name: 'Bloodlust', description: 'Gain STR and VIT based on lost HP for 1 turn.', cost: 5, target: 'self', range: 0, level: 3, effectKey: 'bloodlust' },
   ],
   witch: [
-    { name: 'Hex', description: 'Steal 1 INT from an enemy.', cost: 5, target: 'enemy', range: 4, level: 1, effectKey: 'hex', type: 'spell' },
-    { name: 'Drain', description: 'Deal INT-based damage to HP and MP and heal self.', cost: 8, target: 'enemy', range: 4, level: 2, effectKey: 'drain', type: 'spell' },
+    { name: 'Hex', description: 'Steal 2 INT from an enemy.', cost: 5, target: 'enemy', range: 4, level: 1, effectKey: 'hex', type: 'spell' },
+    { name: 'Drain', description: 'Steal HP and MP from an enemy based on INT.', cost: 8, target: 'enemy', range: 4, level: 2, effectKey: 'drain', type: 'spell' },
   ],
   ninja: [
     { name: 'Blind', description: 'Steal 1 DEX from an enemy.', cost: 4, target: 'enemy', range: 1, level: 2, effectKey: 'blind' },
@@ -73,15 +73,15 @@ export const CLASS_SKILLS = {
   ],
   blacksmith: [
     { name: 'Forge', description: 'Gain +2 STR for both ally and self for 2 turns.', cost: 4, target: 'ally', range: 1, level: 2, effectKey: 'forge' },
-    { name: 'Fortify', description: 'Gain +2 STR and +2 VIT for both ally and self for 2 turns.', cost: 5, target: 'ally', range: 2, level: 3, effectKey: 'fortify' },
+    { name: 'Fortify', description: 'Gain +3 STR and +3 VIT for both ally and self for 2 turns.', cost: 5, target: 'ally', range: 2, level: 3, effectKey: 'fortify' },
   ],
   alchemist: [
     { name: 'Poison', description: 'Poison enemy for 2 turns.', cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'poison' },
     { name: 'Concoct', description: 'Deal INT-based damage and add to 50% to LUK', cost: 8, target: 'enemy', range: 7, level: 2, effectKey: 'concoct', type: 'spell' },
   ],
   vampire: [
-    { name: 'Gaze', description: 'Steal AGI and VIT by 1 for 3 turns', cost: 5, target: 'enemy', range: 4, level: 1, effectKey: 'gaze', type: 'spell' },
-    { name: 'Blood Suck', description: 'Absorb enemy HP based on your MP', cost: 7, target: 'enemy', range: 1, level: 3, effectKey: 'bloodSuck' },
+    { name: 'Gaze', description: 'Steal 2 AGI and 2 VIT for 3 turns', cost: 5, target: 'enemy', range: 4, level: 1, effectKey: 'gaze', type: 'spell' },
+    { name: 'Blood Suck', description: 'Absorb enemy HP based on your MP', cost: 7, target: 'enemy', range: 1, level: 2, effectKey: 'bloodSuck' },
   ],
   necromancer: [
     { name: 'Debilitate', description: "Steal target's 3 HP and 3 VIT for 2 turns", cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'debilitate', type: 'spell' },
@@ -100,7 +100,7 @@ export const CLASS_SKILLS = {
     { name: 'Malediction', description: 'Deal INT+LUK-based damage to ALL stats for 2 turns', cost: 6, target: 'enemy', range: 6, level: 2, effectKey: 'malediction', type: 'spell' },
   ],
   oracle: [
-    { name: 'Foresight', description: 'Gain INT and DEX based on INT for 2 turns', cost: 4, target: 'ally', range: 6, level: 1, effectKey: 'foresight' },
+    { name: 'Foresight', description: 'Gain INT, DEX and MP based on INT for 2 turns', cost: 4, target: 'ally', range: 6, level: 1, effectKey: 'foresight' },
     { name: 'Overheal', description: 'Heal ally for 2 turns', cost: 7, target: 'ally', range: 6, level: 2, effectKey: 'overheal' },
   ],
   amazon: [

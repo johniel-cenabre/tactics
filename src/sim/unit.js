@@ -2,6 +2,7 @@
 // position + status components); these helpers keep its shape consistent and
 // compute effective stats including temporary buffs/debuffs.
 
+import { BASE_MOVES, MOVES_PER_AGI } from '../config.js';
 import { CLASSES } from '../data/classes.js';
 import { CLASS_LOOK } from '../data/class-look.js';
 import { getSkillEffectDisplayTitle } from '../data/skills.js';
@@ -54,6 +55,12 @@ export function createUnit({ id, player, classKey, x, y, level = 1, tag = null }
 /** Base stat plus every buff, less every debuff; never below zero. */
 export function getEffectiveStat(unit, key) {
   return Math.max(0, (unit[key] ?? 0) + effectTotal(unit.tempBuffs, key) - effectTotal(unit.tempDebuffs, key));
+}
+
+/** Tiles the unit can walk this turn. Without any AGI left (Bash) it is pinned down. */
+export function moveTiles(unit) {
+  const agi = getEffectiveStat(unit, 'agi');
+  return agi > 0 ? BASE_MOVES + Math.floor(agi * MOVES_PER_AGI) : 0;
 }
 
 /** HTML snippet showing base plus buff/debuff deltas (for UI stat rows). */
