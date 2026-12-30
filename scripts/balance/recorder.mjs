@@ -1,12 +1,17 @@
 // Listens to one match and adds up what every hero did in it. Everything a raised unit
 // does counts for whoever raised it, under the skill that raised it.
 
+import { CLASS_SKILLS } from '../../src/data/skills.js';
+
 const emptyHero = () => ({
   turns: 0, actions: 0, tiles: 0, strikes: 0, hits: 0, strikesFaced: 0, dodged: 0,
   attackDamage: 0, skillDamage: 0, taken: 0, hpSpent: 0, healing: 0, mpSpent: 0,
   kills: 0, assists: 0, died: 0, roundsAlive: 0, level: 1, gems: 0, hpLeft: 0,
 });
 const emptySkill = () => ({ uses: 0, misses: 0, damage: 0, healing: 0, kills: 0 });
+
+/** Whether an attack or skill comes with another hero's shape rather than being the unit's own. */
+const borrowed = ({ trueForm }, skill) => !!trueForm && !CLASS_SKILLS[trueForm.class].some((s) => s.effectKey === skill);
 
 /**
  * @param {{ state: object, bus: object }} match with both armies standing
@@ -27,14 +32,13 @@ export function recordMatch({ state, bus }) {
   }
 
   let action = null; // { hero, skill } being carried out right now
-  let struck = null; // the last unit hit by an attack or a skill
   let announced = null; // what the next change of HP was announced as
 
-  const own = (unit) => (owners.get(unit.id).skill ? null : heroes[unit.class]);
+  const own = (unit) => (owners.get(unit.id).skill ? null : heroes[owners.get(unit.id).hero]);
   const skillOf = ({ hero, skill }) => (heroes[hero].skills[skill] ??= emptySkill());
   const actor = (unit, skill) => {
     const owner = owners.get(unit.id);
-    return { hero: owner.hero, skill: owner.skill ?? skill };
+    return { hero: owner.hero, skill: owner.skill ?? (borrowed(unit, skill) ? 'spiritForm' : skill) };
   };
 
   function hurt(victim, by, amount) {
@@ -61,7 +65,7 @@ export function recordMatch({ state, bus }) {
       const total = doses.reduce((sum, e) => sum + e.poison, 0);
       for (const e of doses) hurt(unit, lasting.get(`${unit.id}:${e.effectKey}`), (-change * e.poison) / total);
     } else if (kind === 'vodoo') {
-      hurt(unit, actor(struck, 'vodoo'), -change);
+      hurt(unit, lasting.get(`${unit.id}:vodoo`), -change);
     } else if (kind === 'heal') {
       heal(lasting.get(`${unit.id}:overheal`), change);
     } else if (change > 0 && action?.skill && heroes[action.hero].player === unit.player) {
@@ -94,7 +98,7 @@ export function recordMatch({ state, bus }) {
     if (!own(unit)) return;
     own(unit).actions++;
     own(unit).mpSpent += skill.cost || 0;
-    skillOf(action).uses++;
+    if (!borrowed(unit, skill.effectKey)) skillOf(action).uses++;
   });
   bus.on('skillResolved', ({ unit, target, skill }) => {
     for (const u of [unit, target]) if (u) lasting.set(`${u.id}:${skill.effectKey}`, action);
@@ -102,10 +106,10 @@ export function recordMatch({ state, bus }) {
   });
   bus.on('unitDamaged', ({ attacker, victim, amount }) => {
     look(victim);
-    struck = victim;
     if (attacker !== victim) hurt(victim, action, amount);
     else if (own(victim)) own(victim).hpSpent += amount;
   });
+  bus.on('unitTransformed', ({ unit }) => look(unit));
   bus.on('unitHealed', ({ target, amount }) => {
     look(target);
     heal(action, amount);

@@ -2,8 +2,10 @@
 // same forecasts the AI uses, which follow the game's own combat and skill code.
 
 import { forecastAttack, forecastSkill } from '../ai/forecast.js';
-import { directionalMultiplier, FACING_BACK_MULT, FACING_FRONT_MULT, FACING_SIDE_MULT } from '../sim/combat.js';
-import { strikesTwice } from '../sim/temp-effects.js';
+import { estimateHitChance } from '../ai/helpers.js';
+import { directionalMultiplier, FACING_BACK_MULT, FACING_FRONT_MULT, FACING_SIDE_MULT, resolvePush } from '../sim/combat.js';
+import { endurance, takeDamage } from '../sim/mp-shield.js';
+import { linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from '../sim/temp-effects.js';
 
 const ANGLES = {
   [FACING_BACK_MULT]: { label: 'From behind', tone: 'good' },
@@ -11,19 +13,34 @@ const ANGLES = {
   [FACING_FRONT_MULT]: { label: 'Head on', tone: 'bad' },
 };
 
+/** What using a skill takes, such as "3 MP + 3 HP". */
+export function describeCost({ cost, hpCost }) {
+  return [cost && `${cost} MP`, hpCost && `${hpCost} HP`].filter(Boolean).join(' + ') || 'Free';
+}
+
 /** @returns {object} plain data for the preview card */
 export function describeAction(state, unit, target, skill = null) {
   const f = skill ? forecastSkill(unit, target, skill) : forecastAttack(unit, target);
   const foe = target.player !== unit.player;
   const angle = foe && f.damage > 0 ? directionalMultiplier(unit, target) : 1;
-  const damage = f.damage > 0 ? Math.max(1, Math.round(f.damage * angle)) : 0;
+  const sharing = foe && f.damage > 0 ? vodooTargets(state.units, target).length : 0;
+  const { own: damage, each } = shareHit(f.damage > 0 ? Math.max(1, Math.round(f.damage * angle)) : 0, sharing);
   const heal = Math.round(target === unit ? f.selfHeal - f.selfCost : f.heal);
-  const hpAfter = Math.max(0, Math.min(target.maxHp, target.hp - damage + Math.max(0, heal)));
+  const slam = f.push && damage < endurance(target) ? shareHit(resolvePush(state, unit, target, f.push).collisionDamage, sharing).own : 0;
+  const after = { ...target };
+  const lost = takeDamage(after, damage + slam);
+  const hpAfter = Math.max(0, Math.min(target.maxHp, after.hp + heal));
   const notes = [];
   if (ANGLES[angle]) notes.push({ ...ANGLES[angle], label: `${ANGLES[angle].label} ${angle > 1 ? '+' : '−'}${Math.abs(Math.round((angle - 1) * 100))}%` });
   if (!skill && strikesTwice(unit)) notes.push({ label: 'Strikes twice', tone: 'good' });
+  if (lost.mp > 0) notes.push({ label: `Takes ${lost.mp} MP before HP`, tone: 'bad' });
+  if (each > 0 && sharing) notes.push({ label: `Vodoo costs ${sharing > 1 ? `${sharing} of your units ${each} HP each` : `one of your units ${each} HP`}`, tone: 'bad' });
+  const linked = foe ? vodooLinked(state.units, target) : [];
+  if (linked.length && linkedHit(damage) > 0) notes.push({ label: `Vodoo deals ${linkedHit(damage)} to ${linked.length > 1 ? `${linked.length} more enemies` : linked[0].name}`, tone: 'good' });
+  if (slam > 0) notes.push({ label: `Pushed into an obstacle for ${slam} more`, tone: 'good' });
   if (damage > 0 && f.selfHeal > 0) notes.push({ label: `Heals you ${Math.round(f.selfHeal)}`, tone: 'good' });
-  if (f.selfCost > 0 && target !== unit) notes.push({ label: `Costs you ${f.selfCost} HP`, tone: 'bad' });
+  if (f.selfCost > 0 && unit.hp + f.selfHeal <= f.selfCost) notes.push({ label: 'Kills you', tone: 'bad' });
+  else if (f.selfCost > 0 && target !== unit) notes.push({ label: `Costs you ${f.selfCost} HP`, tone: 'bad' });
   return {
     targetId: target.id,
     verb: skill ? `Use ${skill.name}` : 'Attack',
@@ -31,12 +48,12 @@ export function describeAction(state, unit, target, skill = null) {
     targetName: target === unit ? 'yourself' : target.name,
     damage,
     heal,
-    hit: damage > 0 ? Math.round(Math.min(1, f.chance * (skill?.type === 'spell' ? 1 : angle)) * 100) : null,
+    hit: damage > 0 ? Math.round((f.dodgeable ? estimateHitChance(unit, target, angle) : 1) * 100) : null,
     hp: target.hp,
     hpAfter,
-    defeats: damage >= target.hp,
-    description: skill && !damage && !heal ? skill.description : '',
-    cost: skill ? (skill.hpCost ? `${skill.hpCost} HP` : `${skill.cost || 0} MP`) : '',
+    defeats: damage + slam >= endurance(target),
+    description: skill && !damage && heal <= 0 ? skill.description : '',
+    cost: skill ? describeCost(skill) : '',
     notes,
   };
 }

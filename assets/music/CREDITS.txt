@@ -1,0 +1,12 @@
+# Music credits
+
+All three tracks are **CC0** (https://creativecommons.org/publicdomain/zero/1.0/): free to use,
+change and publish in any project, with no credit required. They were trimmed, evened
+out in loudness and re-encoded for this game.
+
+- `old-tower-inn.mp3` (menus): "Medieval: The Old Tower Inn" by RandomMind
+  https://opengameart.org/content/medieval-the-old-tower-inn
+- `exploration.mp3` (battles): "Medieval: Exploration" by RandomMind
+  https://opengameart.org/content/medieval-exploration
+- `bards-tale.mp3` (battles): "Medieval: The Bard's Tale" by RandomMind
+  https://opengameart.org/content/medieval-the-bards-tale

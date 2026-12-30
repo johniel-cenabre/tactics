@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GameState } from '../src/sim/state.js';
 import { flatWorld, makeCtx } from './helpers.js';
 import {
-  computeStrikeOutcome, computeStrikes, applyDamage,
+  computeStrikeOutcome, computeStrikes, applyDamage, applyKnockback,
   directionalMultiplier, FACING_FRONT_MULT, FACING_SIDE_MULT, FACING_BACK_MULT,
 } from '../src/sim/combat.js';
 import { Rng } from '../src/core/rng.js';
@@ -95,6 +95,41 @@ describe('combat', () => {
     const { ctx } = makeCtx(state);
     applyDamage(ctx, { attacker, victim, amount: 10, preHit: true });
     expect(victim.hp).toBe(30 - Math.round(10 * FACING_FRONT_MULT));
+  });
+
+  it('a knockback collision always lands, however evasive the victim', () => {
+    const state = new GameState({ seed: 1 });
+    state.world = flatWorld();
+    const attacker = unit({ x: 4, dex: 1, str: 10 });
+    const victim = unit({ id: 2, player: 2, x: 7, agi: 1000 }); // at the edge of the map
+    state.units = [attacker, victim];
+    const { ctx } = makeCtx(state);
+    applyKnockback(ctx, attacker, victim, 1);
+    expect(victim.hp).toBe(27);
+  });
+
+  it('a push hurts more the further it went and the stronger the attacker is right now', () => {
+    const state = new GameState({ seed: 1 });
+    state.world = flatWorld();
+    const attacker = unit({ x: 2, str: 10, tempBuffs: [{ effectKey: 'forge', str: 10, duration: 3 }] });
+    const victim = unit({ id: 2, player: 2, x: 6 }); // one tile from the edge of the map
+    state.units = [attacker, victim];
+    const { ctx } = makeCtx(state);
+    applyKnockback(ctx, attacker, victim, 3);
+    expect(victim.x).toBe(7);
+    expect(victim.hp).toBe(30 - 3 - 6); // 3 for the tile, 0.3 of 20 STR
+  });
+
+  it('a unit that is already dead is not knocked back into dying again', () => {
+    const state = new GameState({ seed: 1 });
+    state.world = flatWorld();
+    const attacker = unit({ x: 4 });
+    const victim = unit({ id: 2, player: 2, x: 7, hp: 0 });
+    state.units = [attacker, victim];
+    const { ctx, events, deaths } = makeCtx(state);
+    applyKnockback(ctx, attacker, victim, 1);
+    expect(deaths).toEqual([]);
+    expect(events).toEqual([]);
   });
 
   it('heals never exceed maxHp', () => {

@@ -8,24 +8,25 @@ import { hasLineOfSight, getTilesInManhattanRange } from '../world/grid.js';
 import { applyDamage, applyKnockback } from './combat.js';
 import { addBuff, addDebuff } from './temp-effects.js';
 import { getEffectHandler } from './effects/index.js';
+import { lastFallen, transform } from './transform.js';
+
+/** A unit in another shape keeps its own skills beside the new ones, except the one that changed it. */
+function skillsOf(unit) {
+  const skills = CLASS_SKILLS[unit?.class] ?? [];
+  if (!unit?.trueForm) return skills;
+  return [...CLASS_SKILLS[unit.trueForm.class].filter((s) => s.effectKey !== 'spiritForm'), ...skills];
+}
 
 /** Skills for a unit with disabled flags computed. */
 export function getAvailableSkills(state, unit) {
-  if (!unit) return [];
-  const skillList =
-    unit.summonedSkills && unit.summonedSkills.length > 0
-      ? unit.summonedSkills
-      : unit.class && CLASS_SKILLS[unit.class]
-        ? CLASS_SKILLS[unit.class]
-        : [];
-  return skillList.map((s) => ({
+  return skillsOf(unit).map((s) => ({
     ...s,
     disabled:
       s.disabled === true ||
       unit.level < (s.level || 1) ||
-      (s.hpCost && unit.hp < s.hpCost) ||
       (s.cost != null && unit.mp < s.cost) ||
-      (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0),
+      (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) ||
+      (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)),
   }));
 }
 
@@ -89,6 +90,7 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
     t: target,
     state: ctx.state,
     rng: ctx.rng,
+    effectKey,
     getEff: getEffectiveStat,
     damage: (victim, d, opts = {}) =>
       applyDamage(ctx, {
@@ -106,6 +108,12 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
       ctx.emit('floatingText', { gx, gy, text, kind: isBuff ? 'buff' : 'debuff' }),
     knockback: (u, t, tiles) => applyKnockback(ctx, u, t, tiles),
     reanimate: summonApi.reanimate,
+    transform: (u, classKey) => {
+      transform(u, classKey);
+      ctx.emit('unitTransformed', { unit: u });
+    },
+    /** The caster may move and act again before the turn ends. */
+    extraTurn: () => Object.assign(ctx.state, { hasMoved: false, hasAttacked: false }),
   };
 
   if (handler) handler(effectCtx);

@@ -35,19 +35,3 @@ export const CLASSES = {
   oracle:     { name: 'Oracle',     gender: 'female', hp: 19, maxHp: 19, mp: 19, maxMp: 19, str: 5,  agi: 7,  vit: 4,  dex: 10, luk: 14, int: 10, range: 3 },
   amazon:     { name: 'Amazon',     gender: 'female', hp: 23, maxHp: 23, mp: 5,  maxMp: 5,  str: 11, agi: 9,  vit: 11, dex: 7,  luk: 4,  int: 3,  range: 3 },
 };
-
-/** Stat keys used when computing per-class stat variance (draft tie-break). */
-export const DRAFT_VARIANCE_STAT_KEYS = ['hp', 'maxHp', 'mp', 'str', 'agi', 'vit', 'dex', 'luk', 'int'];
-
-/** Precomputed stat variance per class. */
-export const CLASS_STAT_VARIANCE = (() => {
-  const out = {};
-  for (const key of CLASS_KEYS) {
-    const c = CLASSES[key];
-    if (!c) continue;
-    const values = DRAFT_VARIANCE_STAT_KEYS.map((s) => c[s] ?? 0);
-    const mean = values.reduce((a, b) => a + b, 0) / values.length;
-    out[key] = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length;
-  }
-  return out;
-})();

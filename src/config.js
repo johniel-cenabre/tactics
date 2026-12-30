@@ -7,7 +7,12 @@ export const BASE_HEIGHT = 0.35;
 
 /** Tiles a unit can walk in one turn: the same start for everyone, plus a share of its AGI. */
 export const BASE_MOVES = 4;
-export const MOVES_PER_AGI = 0.4;
+export const MOVES_PER_AGI = 0.48;
+
+/** A level-up multiplies the stats, max HP and max MP by this, rounded up. */
+export const LEVEL_GROWTH = 1.1;
+/** It also restores this share of max HP and max MP, rounded up. */
+export const LEVEL_RESTORE = 0.24;
 
 /** Each hero can be drafted once, so two full armies have to fit the roster. */
 export const MAX_UNITS_PER_ARMY = 12;

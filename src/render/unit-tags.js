@@ -32,6 +32,11 @@ export class UnitTags {
     sceneView.frameHooks.push(() => this._place());
     bus.on('unitStatsChanged', ({ unit }) => this._refresh(unit));
     bus.on('levelUp', ({ unit }) => this._refresh(unit));
+    bus.on('unitTransformed', ({ unit }) => {
+      const tag = this._tags.get(unit.id);
+      if (tag) tag.hp = unit.hp; // other HP, not a hit
+      this._refresh(unit);
+    });
   }
 
   /** Keep an overlay element beside a unit; pass null to let go. */

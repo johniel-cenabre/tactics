@@ -108,9 +108,8 @@ export class Rally {
 
   /** The plan and orders the people at this screen may see, as plain data. */
   views() {
-    const { gameMode, localPlayerNumber } = this.state;
     return [1, 2]
-      .filter((player) => (gameMode === 'online' ? player === localPlayerNumber : !this.state.isCPUPlayer(player)))
+      .filter((player) => this.state.isLocalHuman(player))
       .filter((player) => this._current(player))
       .map((player) => this._view(player));
   }

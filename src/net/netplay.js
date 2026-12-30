@@ -4,12 +4,15 @@
 // intents only on its own turn, dispatches them locally, and forwards them; the
 // remote peer dispatches them on arrival. RNG rolls (hit/damage) therefore match
 // on both sides with no extra syncing — fixing the old re-roll desync.
+// The controller checks every intent against the rules and whose turn it is, so a
+// tampered peer can only make moves that are allowed.
 
 export class NetPlay {
   constructor({ transport, controller, localPlayerNumber }) {
     this.transport = transport;
     this.controller = controller;
     this.localPlayerNumber = localPlayerNumber;
+    this._opponent = 3 - localPlayerNumber;
     this._outSeq = 0;
     this._seenRemote = new Set();
     this._queue = [];
@@ -21,13 +24,8 @@ export class NetPlay {
   /** Call once the match sim is initialized on both peers. */
   markReady() {
     this._ready = true;
-    for (const intent of this._queue) this.controller.dispatch(intent);
+    for (const intent of this._queue) this.controller.dispatch(intent, this._opponent);
     this._queue.length = 0;
-  }
-
-  /** A dispatcher the local input/AI use in place of controller.dispatch. */
-  localDispatcher() {
-    return { dispatch: (intent) => this.sendLocal(intent) };
   }
 
   sendLocal(intent) {
@@ -42,6 +40,6 @@ export class NetPlay {
     if (this._seenRemote.has(dedupKey)) return;
     this._seenRemote.add(dedupKey);
     if (!this._ready) { this._queue.push(msg.intent); return; }
-    this.controller.dispatch(msg.intent);
+    this.controller.dispatch(msg.intent, this._opponent);
   }
 }

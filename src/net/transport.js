@@ -18,14 +18,14 @@ export class Transport {
     this.channel = null;
     this.onOpen = null;
     this.onMessage = null;
-    this.onClose = null;
-    this.onError = null;
+    this.onClose = null; // the connection is gone for good, unless it was closed from here
   }
 
   _newPc() {
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     pc.onconnectionstatechange = () => {
-      if (['disconnected', 'failed', 'closed'].includes(pc.connectionState) && this.onClose) this.onClose();
+      // 'disconnected' can still recover; 'failed' is what follows if it does not.
+      if (['failed', 'closed'].includes(pc.connectionState)) this.onClose?.();
     };
     this.pc = pc;
     return pc;
@@ -33,11 +33,10 @@ export class Transport {
 
   _wireChannel(channel) {
     this.channel = channel;
-    channel.onopen = () => this.onOpen && this.onOpen();
-    channel.onclose = () => this.onClose && this.onClose();
+    channel.onopen = () => this.onOpen?.();
+    channel.onclose = () => this.onClose?.();
     channel.onmessage = (e) => {
-      if (!this.onMessage) return;
-      try { this.onMessage(JSON.parse(e.data)); } catch (err) { this.onError && this.onError(err); }
+      try { this.onMessage?.(JSON.parse(e.data)); } catch (err) { console.error('[online] message', err); }
     };
   }
 
@@ -87,8 +86,9 @@ export class Transport {
   }
 
   close() {
-    if (this.channel) try { this.channel.close(); } catch (_) {}
-    if (this.pc) try { this.pc.close(); } catch (_) {}
+    this.onClose = null;
+    this.channel?.close();
+    this.pc?.close();
     this.channel = null;
     this.pc = null;
   }

@@ -11,31 +11,12 @@ import { buildTileMesh, loadTerrainArt, halfW, halfH } from './tiles.js';
 import { tileSurfaceY } from './terrain/ground-mesh.js';
 import { sharedUniforms } from './sprites/shared-uniforms.js';
 
-const HORIZON = 0xc4d8ec;
 const FOG_RANGE = [38, 100];
 
 /** Idle scenes still breathe (sprites, wind, water) but at a battery-friendly rate. */
 const AMBIENT_FRAME_MS = 1000 / 30;
 const IDLE_AFTER_MS = 500;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
-
-/** Soft vertical gradient: clear blue sky with a pale horizon haze. */
-function createSkyTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 4;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#5b92cc');
-  grad.addColorStop(0.48, '#92bfe6');
-  grad.addColorStop(0.82, '#c2d9ef');
-  grad.addColorStop(1, '#dce8f4');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 4, 512);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function disposeGroup(group) {
   group.traverse((obj) => {
@@ -50,8 +31,6 @@ export class SceneView {
     this._useWorld(world);
 
     this.scene = new THREE.Scene();
-    this.scene.background = createSkyTexture();
-    sharedUniforms.uFogColor.value.setHex(HORIZON, THREE.LinearSRGBColorSpace);
     sharedUniforms.uFogRange.value.set(...FOG_RANGE);
 
     this.camera = new THREE.PerspectiveCamera(50, container.clientWidth / container.clientHeight, 0.1, 200);
@@ -68,6 +47,7 @@ export class SceneView {
     this._loopActive = false;
     this._cameraActive = false;
     this._tweensActive = false;
+    this._blastStart = 0;
     /** Callbacks run before every rendered frame: hook(now). */
     this.frameHooks = [];
     // Materials that pulse (highlight tiles). Populated by highlights module.
@@ -102,6 +82,24 @@ export class SceneView {
 
   surfaceY(gx, gy) {
     return tileSurfaceY(this.world, gx, gy);
+  }
+
+  /**
+   * Prepare every shader and texture in the scene, hidden effects included, so the first
+   * spell does not stall the battle. Compiling runs beside the game; the full draw that
+   * follows is needed because graphics drivers finish a shader only when it is first used.
+   */
+  async warmUp() {
+    await this.renderer.compileAsync(this.scene, this.camera);
+    const hidden = [];
+    this.scene.traverse((obj) => {
+      if (!obj.material || obj.visible) return;
+      obj.visible = true;
+      hidden.push(obj);
+    });
+    this.renderer.render(this.scene, this.camera);
+    for (const obj of hidden) obj.visible = false;
+    this.markDirty(); // a clean frame replaces this one before it reaches the screen
   }
 
   /** Mark the scene dirty without treating it as user interaction (camera/tween pans). */
@@ -167,6 +165,7 @@ export class SceneView {
 
   _render(now) {
     sharedUniforms.uTime.value = (now / 1000) % 3600;
+    sharedUniforms.uBlast.value.z = Math.max(0, now - this._blastStart) / 1000;
     this.camera.updateMatrixWorld();
     for (const hook of this.frameHooks) hook(now);
     const pulse = 0.6 + 0.4 * Math.sin(now * 0.004);
@@ -179,6 +178,13 @@ export class SceneView {
   /** Jolt the view for a moment; strength is in world units. */
   shake(strength, duration = 220) {
     this._shake = { strength: Math.min(0.22, strength), start: performance.now(), duration };
+  }
+
+  /** A shock wave: trees around the spot are pushed outwards and swing back. */
+  blast({ x, z }, strength = 1) {
+    if (REDUCED_MOTION.matches) return;
+    this._blastStart = performance.now();
+    sharedUniforms.uBlast.value.set(x, z, 0, strength);
   }
 
   _drawShaken(now) {

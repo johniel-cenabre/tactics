@@ -6,7 +6,7 @@ import { findByTag, resolveReachTiles } from '../sim/story.js';
 import { distanceField, turnsToWalk } from './positions.js';
 import { livingEnemies, manhattan } from './helpers.js';
 
-const NO_AIMS = {
+export const NO_AIMS = {
   caution: 1,            // multiplies how much danger puts the unit off
   holdCenter: true,      // the center decides a match that runs out of time
   growTo: 3,             // highest level worth leaving the fight for

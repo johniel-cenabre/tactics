@@ -7,7 +7,7 @@ The story map shows some of those heroes, so the same license covers `story-map.
 Keep this file next to the sprites when you publish or share the game.
 The blowgun, runed greatsword, golden cross and all battle effects were drawn for this game.
 
-LPC heroes: Ahmad3366, Benjamin K. Smith (BenCreating), bluecarrot16, Bluecarrot16, dalonedrau, Daniel Eddeland (daneeklu), Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Emilio J. Sanchez-Sierra, Evert, Fabzy, gr3yh47, Inboxninja, JaidynReiman, Joe White, Johannes Sjölund (wulax), kcilds/Rocetti/Eredah, laetissima, Lanea Zimmerman (Sharm), LordNeo, Luke Mehl, Mandi Paugh, Manuel Riecke (MrBeast), Marcel van de Steeg (MadMarcel), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio (Vitruvian Studio), Nila122, Pierre Vigier (pvigier), Pierre Vigier and DCSS artists (see https://github.com/crawl/tiles/blob/master/ARTISTS.md), Sander Frenken (castelonia), Stephen Challener (Redshrike), Thane Brimhall (pennomi), TheraHedwig, Tracy, William.Thompsonj, Yamilian.
+LPC heroes: Ahmad3366, Benjamin K. Smith (BenCreating), bluecarrot16, Bluecarrot16, dalonedrau, Daniel Eddeland (daneeklu), Durrani, Eliza Wyatt (ElizaWy), ElizaWy, ElizaWy; walk and down by JaidynReiman, Emilio J. Sanchez-Sierra, Evert, gr3yh47, Inboxninja, JaidynReiman, Joe White, Johannes Sjölund (wulax), kcilds/Rocetti/Eredah, laetissima, Lanea Zimmerman (Sharm), LordNeo, Luke Mehl, Mandi Paugh, Manuel Riecke (MrBeast), Marcel van de Steeg (MadMarcel), Matthew Krohn (makrohn), Michael Whitlock (bigbeargames), MuffinElZangano, Napsio (Vitruvian Studio), Nila122, Pierre Vigier (pvigier), Pierre Vigier and DCSS artists (see https://github.com/crawl/tiles/blob/master/ARTISTS.md), Sander Frenken (castelonia), Stephen Challener (Redshrike), Thane Brimhall (pennomi), TheraHedwig, Tracy, William.Thompsonj.
 
 Terrain: Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling), Hyptosis, bluecarrot16, Demetrius.
 
@@ -81,6 +81,11 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0
 - Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Hair, https://opengameart.org/content/lpc-expanded-sit-run-jump-more
 
+### Trimmed Beard — `beards/beard/trimmed`
+- Authors: ElizaWy
+- Licenses: OGA-BY 3.0
+- Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Hair, https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
 ### Winter Beard — `beards/beard/winter`
 - Authors: bluecarrot16
 - Licenses: CC0
@@ -115,11 +120,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: ElizaWy, JaidynReiman
 - Licenses: OGA-BY 3.0
 - Source: https://opengameart.org/content/lpc-wings-new-animations
-
-### Ribs — `body/wound/ribs`
-- Authors: Benjamin K. Smith (BenCreating), Sander Frenken (castelonia)
-- Licenses: CC-BY-SA 3.0, GPL 3.0
-- Source: https://opengameart.org/content/lpc-zombie
 
 ### Solid — `cape/solid/bg`
 - Authors: Nila122, JaidynReiman
@@ -251,16 +251,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0+, CC-BY 3.0+, CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/lpc-1-hairstyle-2-hair-extensions-3-previously-unofficially-released-hairstyles
 
-### Halfmessy — `hair/halfmessy`
-- Authors: Nila122, bluecarrot16
-- Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0, GPL 2.0
-- Source: https://opengameart.org/content/more-lpc-clothes-and-hair, https://opengameart.org/content/lpc-hair
-
-### High ponytail — `hair/high_ponytail`
-- Authors: JaidynReiman, ElizaWy, bluecarrot16
-- Licenses: OGA-BY 3.0
-- Source: https://opengameart.org/content/lpc-hair, https://opengameart.org/content/lpc-expanded-hair
-
 ### Lob — `hair/lob`
 - Authors: bluecarrot16
 - Licenses: CC0
@@ -275,11 +265,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: Mandi Paugh, bluecarrot16
 - Licenses: GPL 2.0, GPL 3.0, CC-BY 3.0
 - Source: https://opengameart.org/content/puck-overland, https://opengameart.org/content/lpc-hair
-
-### Long messy2 — `hair/long_messy2`
-- Authors: Yamilian, bluecarrot16
-- Licenses: CC-BY-SA 3.0, GPL 3.0
-- Source: https://opengameart.org/content/lpc-heroine-2, https://opengameart.org/content/lpc-hair
 
 ### Messy1 — `hair/messy1`
 - Authors: JaidynReiman, Manuel Riecke (MrBeast)
@@ -306,20 +291,10 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/steampun-a-fy-with-concept-art, https://opengameart.org/content/lpc-hair
 
-### Ponytail — `hair/ponytail`
-- Authors: JaidynReiman, Manuel Riecke (MrBeast)
-- Licenses: CC-BY-SA 3.0, GPL 3.0
-- Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles, https://opengameart.org/content/lpc-expanded-hair
-
 ### Spiked — `hair/spiked`
 - Authors: kcilds/Rocetti/Eredah
 - Licenses: CC-BY 4.0
 - Source: https://opengameart.org/content/eredah-rpg-character-base-48x64-ongoing, https://opengameart.org/content/lpc-hair
-
-### Spiked2 — `hair/spiked2`
-- Authors: Fabzy, bluecarrot16
-- Licenses: CC-BY-SA 3.0
-- Source: https://opengameart.org/content/the-revolution-hair, https://opengameart.org/content/lpc-hair
 
 ### Wavy — `hair/wavy`
 - Authors: JaidynReiman, Nila122
@@ -336,15 +311,15 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0
 - Source: https://opengameart.org/content/lpc-expanded-xlong-hair
 
-### Short Horns — `hat/accessory/horns_short`
-- Authors: bluecarrot16
-- Licenses: OGA-BY 3.0
-- Source: https://opengameart.org/content/lpc-helmets, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
-
 ### Upward Horns — `hat/accessory/horns_upward`
 - Authors: bluecarrot16
 - Licenses: OGA-BY 3.0
 - Source: https://opengameart.org/content/lpc-helmets, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+### Bandana — `hat/cloth/bandana`
+- Authors: Matthew Krohn (makrohn), JaidynReiman, Marcel van de Steeg (MadMarcel)
+- Licenses: OGA-BY 3.0, CC-BY-SA 3.0
+- Source: https://opengameart.org/content/lpc-female-orcogregoblintroll-base-walkcycle, https://github.com/makrohn/Universal-LPC-spritesheet/commit/f50007cb47c235d8896cafae7a613f0b6a9a09a8?short_path=02b86d4#diff-02b86d45789a3e3e8e79519c7d17d15c9e6ecc9b4ddecb1bcd8dfbbaef430b75, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
 
 ### Hood — `hat/cloth/hood`
 - Authors: Johannes Sjölund (wulax), JaidynReiman
@@ -355,6 +330,11 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: Luke Mehl
 - Licenses: CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/female-mage-clothing-set, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+### Hair Tie — `hat/headband/hairtie`
+- Authors: JaidynReiman
+- Licenses: OGA-BY 3.0+, CC-BY 3.0+, GPL 3.0
+- Source: https://opengameart.org/content/lpc-relm-hair-xlong-ponytail, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
 
 ### Thick Headband — `hat/headband/thick`
 - Authors: JaidynReiman
@@ -370,16 +350,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: Napsio (Vitruvian Studio), Michael Whitlock (bigbeargames), Tracy
 - Licenses: CC-BY 3.0
 - Source: https://opengameart.org/content/lpc-celestial-wizard-hats, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
-
-### Celestial Wizard Hat Second Color — `hat/magic/celestial`
-- Authors: Napsio (Vitruvian Studio), JaidynReiman, Michael Whitlock (bigbeargames), Tracy
-- Licenses: CC-BY 3.0
-- Source: https://opengameart.org/content/lpc-celestial-wizard-hats, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
-
-### Kerchief — `hat/pirate/kerchief`
-- Authors: bluecarrot16, JaidynReiman, Nila122
-- Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 2.0, GPL 3.0
-- Source: https://opengameart.org/content/more-lpc-clothes-and-hair, https://opengameart.org/content/lpc-pirates, https://opengameart.org/content/lpc-expanded-hats-facial-helmets
 
 ### Wolf Ears — `head/ears/wolf`
 - Authors: JaidynReiman
@@ -491,16 +461,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0
 - Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing, https://opengameart.org/content/lpc-expanded-sit-run-jump-more, https://opengameart.org/content/lpc-expanded-pants
 
-### Shorts — `legs/shorts/shorts`
-- Authors: ElizaWy, JaidynReiman, Johannes Sjölund (wulax), Stephen Challener (Redshrike)
-- Licenses: OGA-BY 3.0
-- Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing, https://opengameart.org/content/lpc-expanded-sit-run-jump-more, https://opengameart.org/content/lpc-expanded-pants
-
-### Shorts — `legs/shorts/shorts/male`
-- Authors: JaidynReiman, ElizaWy, Bluecarrot16, Johannes Sjölund (wulax), Stephen Challener (Redshrike)
-- Licenses: OGA-BY 3.0, GPL 3.0
-- Source: https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing, https://opengameart.org/content/lpc-expanded-pants
-
 ### Belle skirt — `legs/skirts/belle`
 - Authors: bluecarrot16, Matthew Krohn (makrohn), Lanea Zimmerman (Sharm)
 - Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
@@ -535,11 +495,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: bluecarrot16, JaidynReiman
 - Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/lpc-curly-hair-elven-ears-white-cape-with-blue-trim-and-more, http://opengameart.org/content/lpc-clothing-updates
-
-### Star Charm — `neck/charm`
-- Authors: bluecarrot16
-- Licenses: CC0
-- Source: https://opengameart.org/content/lpc-jewelry
 
 ### Large Beaded Necklace — `neck/necklace/beaded_large`
 - Authors: bluecarrot16
@@ -585,11 +540,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Authors: Matthew Krohn (makrohn), Johannes Sjölund (wulax), bluecarrot16, JaidynReiman
 - Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites, http://opengameart.org/content/lpc-clothing-updates
-
-### Apron half — `torso/aprons/apron_half`
-- Authors: ElizaWy, bluecarrot16
-- Licenses: OGA-BY 3.0, GPL 3.0
-- Source: http://opengameart.org/content/lpc-clothing-updates
 
 ### Overalls — `torso/aprons/overalls`
 - Authors: ElizaWy, bluecarrot16, JaidynReiman
@@ -661,11 +611,6 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles, https://opengameart.org/content/lpc-7-womens-shirts, http://opengameart.org/content/lpc-revised-character-basics, http://opengameart.org/content/lpc-clothing-updates, https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing, https://opengameart.org/content/lpc-expanded-sit-run-jump-more, https://opengameart.org/content/lpc-expanded-simple-shirts
 
-### TShirt VNeck — `torso/clothes/shortsleeve/tshirt_vneck`
-- Authors: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
-- Licenses: OGA-BY 3.0
-- Source: https://opengameart.org/content/lpc-revised-character-basics, https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing, https://opengameart.org/content/lpc-expanded-sit-run-jump-more, https://opengameart.org/content/lpc-expanded-simple-shirts
-
 ### Sleeveless 2 — `torso/clothes/sleeveless/sleeveless2`
 - Authors: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
 - Licenses: OGA-BY 3.0
@@ -681,17 +626,17 @@ Source: https://github.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character
 - Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
 - Source: https://opengameart.org/content/lpc-female-orcogregoblintroll-base-walkcycle, https://opengameart.org/content/lpc-curly-hair-elven-ears-white-cape-with-blue-trim-and-more, http://opengameart.org/content/lpc-clothing-updates
 
+### Vest open — `torso/clothes/vest_open`
+- Authors: bluecarrot16, Thane Brimhall (pennomi), laetissima
+- Licenses: CC-BY-SA 3.0, GPL 3.0
+- Source: https://opengameart.org/content/lpc-2-characters, https://opengameart.org/content/lpc-gentleman, https://opengameart.org/content/lpc-pirates
+
 ### Frock coat — `torso/jacket/frock`
 - Authors: bluecarrot16
 - Licenses: CC-BY-SA 3.0
 - Source: https://opengameart.org/content/lpc-pirates
 
-### Tabard — `torso/jacket/tabard`
-- Authors: bluecarrot16, Johannes Sjölund (wulax)
-- Licenses: OGA-BY 3.0, CC-BY-SA 3.0, GPL 3.0
-- Source: https://opengameart.org/content/lpc-medieval-fantasy-character-sprites, http://opengameart.org/content/lpc-clothing-updates
-
-### Frock coat lapel — `torso/jacket/trim`
+### Frock coat buttons — `torso/jacket/trim`
 - Authors: bluecarrot16
 - Licenses: OGA-BY 3.0
 - Source: https://opengameart.org/content/lpc-pirates

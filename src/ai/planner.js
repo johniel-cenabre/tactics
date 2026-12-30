@@ -4,26 +4,30 @@
 // the unit ends up in, and the best total wins.
 
 import { AI_DIFFICULTY, AI_WEIGHTS as W, DEFAULT_AI_DIFFICULTY } from '../data/ai-config.js';
-import { hasLineOfSight } from '../world/grid.js';
 import { decidePlayingIntent } from './playing-ai.js';
 import { forecastAttack, forecastSkill, usableSkills } from './forecast.js';
+import { holdFormation } from './formation.js';
 import { stageAims } from './objectives.js';
 import { PositionScorer } from './positions.js';
+import { mayPayHp } from './hp-rules.js';
 import { mayUseStatus } from './status-rules.js';
+import { inRange, listStrikes } from './strikes.js';
 import {
-  attackIntent, attackMultiplierFrom, endTurnWithFacing, getReachableTiles, hpRatio,
-  livingAllies, livingEnemies, manhattan, moveIntent, skillIntent, turnsLeft,
-  BUFF_KEYS, DEBUFF_KEYS, PERMANENT_DEBUFF_KEYS, SUMMON_KEYS, HEAL_HP_RATIO_THRESHOLD, RELIABLE_HIT_CHANCE,
+  endTurnWithFacing, getReachableTiles, hpRatio,
+  livingAllies, livingEnemies, moveIntent, skillIntent, turnsLeft,
+  BUFF_KEYS, DEBUFF_KEYS, HEAL_KEYS, PERMANENT_DEBUFF_KEYS, SUMMON_KEYS, HEAL_HP_RATIO_THRESHOLD, RELIABLE_HIT_CHANCE,
 } from './helpers.js';
 import { FACING_BACK_MULT } from '../sim/combat.js';
 import { getAvailableSkills } from '../sim/skills.js';
+import { endurance } from '../sim/mp-shield.js';
+import { vodooTargets } from '../sim/temp-effects.js';
 
 /** A healer only walks up to a patient if it expects to lose no more than this much of its HP. */
 const SAFE_LOSS = 0.4;
 
 export function decideIntent(state, unit) {
   const level = AI_DIFFICULTY[state.aiDifficulty] ?? AI_DIFFICULTY[DEFAULT_AI_DIFFICULTY];
-  return level.plans ? planTurn(state, unit, level) : decidePlayingIntent(state, unit);
+  return level.plans ? planTurn(state, unit, level) : holdFormation(state, unit, decidePlayingIntent(state, unit));
 }
 
 /**
@@ -33,7 +37,8 @@ export function decideIntent(state, unit) {
  *   3. buffs and debuffs, in the usual order of habits: they come before plain attacks
  *   4. attacks: Hard picks by real effect, Normal by habit, except that stepping onto
  *      the center or the enemy base is always planned together with the best attack
- *   5. the best place to stand, whether or not it has acted yet
+ *   5. with nothing else to do, healing allies who are hurt but not in need of it yet
+ *   6. the best place to stand, whether or not it has acted yet
  */
 export function planTurn(state, unit, { weighs }) {
   const here = { gx: unit.x, gy: unit.y };
@@ -59,8 +64,10 @@ export function planTurn(state, unit, { weighs }) {
     const careful = weighs || places.levelsUp(resting.tile);
     if (acts && (!careful || isSupportSkill(state, unit, habit))) return habit;
 
-    const plan = planFor((a) => (acts ? a.damages : careful || a.basic));
+    const plan = planFor((a) => (acts ? a.damages : (careful && !a.topsUp) || a.basic));
     if (pays(plan)) return firstStep(unit, plan, here);
+    const spare = !acts && careful && planFor((a) => a.topsUp);
+    if (pays(spare)) return firstStep(unit, spare, here);
   }
   if (resting.tile !== here) return moveIntent(unit, resting.tile.gx, resting.tile.gy);
   return endTurnWithFacing(state, unit);
@@ -102,7 +109,7 @@ function bestPlan(places, tiles, here, actions) {
       }
       if (action.heals && places.caution) {
         const risk = places.danger(tile).expected;
-        if (risk > staying && risk > places.unit.hp * SAFE_LOSS) continue;
+        if (risk > staying && risk > endurance(places.unit) * SAFE_LOSS) continue;
       }
       consider({ action, tile, value: value + places.value(tile, fallen, action.healed) });
     }
@@ -115,69 +122,46 @@ const needsHealing = (u) => hpRatio(u) < HEAL_HP_RATIO_THRESHOLD;
 
 /** Everything the unit could do this turn, with what each is worth from a given tile. */
 function listActions(state, unit, aims, danger) {
-  const { world } = state;
   const enemies = livingEnemies(state, unit), allies = livingAllies(state, unit);
   const rounds = turnsLeft(state) / Math.max(1, state.getLivingUnits().length);
-  const actions = [];
-
-  const inRange = (target, range) => (tile) => {
-    const d = manhattan(tile.gx, tile.gy, target.x, target.y);
-    return d <= range && (d <= 1 || hasLineOfSight(world, tile.gx, tile.gy, target.x, target.y));
-  };
-  const strike = (target, forecast, range, rest) => {
-    const { damage, chance, selfHeal, selfCost, status } = forecast;
-    const lethal = (tile) => damage * attackMultiplierFrom(tile.gx, tile.gy, target) >= target.hp;
-    actions.push({
-      target, healed: selfHeal - selfCost, reaches: inRange(target, range), ...rest,
-      damages: damage > 0,
+  // One more under Vodoo: what it takes off this unit's hands, and what the enemies suffer more.
+  const relief = (2 * danger) / (vodooTargets(state.units, unit).length + 2);
+  const actions = listStrikes(state, unit, aims, rounds).map((s) => {
+    const { chance, selfHeal, selfCost } = s.forecast;
+    const shared = s.skill?.effectKey === 'vodoo' ? relief : 0;
+    return {
+      ...s,
+      basic: !s.skill,
+      worth: (tile) => { const { value, kills } = s.worth(tile); return { value: value + shared, kills }; },
       urgent: selfHeal > selfCost && needsHealing(unit), // life steal is a heal too
-      sure: damage > 0 && chance >= RELIABLE_HIT_CHANCE && damage * FACING_BACK_MULT >= target.hp,
-      worth(tile) {
-        const dealt = Math.min(target.hp, damage * attackMultiplierFrom(tile.gx, tile.gy, target));
-        const kills = damage > 0 && lethal(tile);
-        const value = chance * dealt * aims.focus(target)
-          + (kills ? chance * (W.kill + aims.bounty(target)) : 0)
-          + (damage > 0 ? (1 - hpRatio(target)) * W.finishing : 0)
-          + selfHeal * W.heal - selfCost * W.threat + status;
-        return { value, kills: kills && chance >= RELIABLE_HIT_CHANCE };
-      },
-    });
-  };
-
-  for (const target of enemies) {
-    strike(target, forecastAttack(unit, target), unit.range ?? 1, { basic: true, intent: () => attackIntent(unit, target) });
-  }
+      sure: s.damages && chance * FACING_BACK_MULT >= RELIABLE_HIT_CHANCE && s.most >= endurance(s.target),
+    };
+  });
   for (const skill of usableSkills(state, unit)) {
-    if (skill.target === 'enemy') {
-      for (const target of enemies) {
-        if (!mayUseStatus(state, unit, target, skill)) continue;
-        const forecast = forecastSkill(unit, target, skill, rounds);
-        if (skill.effectKey === 'vodoo') forecast.status += danger; // returns what we suffer
-        strike(target, forecast, skill.range, { intent: () => skillIntent(unit, skill.index, target) });
-      }
-    } else {
-      const targets = skill.target === 'ally' ? [unit, ...allies] : [unit];
-      for (const target of targets) {
-        if (mayUseStatus(state, unit, target, skill)) actions.push(supportAction(state, unit, target, skill, rounds, inRange, enemies));
-      }
+    if (skill.target === 'enemy' || !mayPayHp(unit, skill)) continue;
+    for (const target of skill.target === 'ally' ? [unit, ...allies] : [unit]) {
+      if (!mayUseStatus(state, unit, target, skill)) continue;
+      actions.push(supportAction(state, unit, target, skill, rounds, enemies));
     }
   }
   return actions;
 }
 
-function supportAction(state, unit, target, skill, rounds, inRange, enemies) {
+function supportAction(state, unit, target, skill, rounds, enemies) {
   const f = forecastSkill(unit, target, skill, rounds);
   const care = (hp, u) => hp * W.heal * (needsHealing(u) ? W.urgentHeal : 1);
   let value = care(f.heal, target) + care(f.selfHeal - f.selfCost, unit) + f.status;
   if (skill.effectKey === 'reanimate') value += W.reanimate;
   if (skill.effectKey === 'rapid') value += Math.max(0, ...enemies.map((e) => { const a = forecastAttack(unit, e); return a.damage * a.chance; })) * 0.6;
+  const urgent = (f.heal > 0 && needsHealing(target)) || (f.selfHeal > f.selfCost && needsHealing(unit));
   return {
     target,
     healed: f.selfHeal - f.selfCost,
     heals: f.heal > 0,
-    urgent: (f.heal > 0 && needsHealing(target)) || (f.selfHeal > f.selfCost && needsHealing(unit)),
+    urgent,
+    topsUp: HEAL_KEYS.has(skill.effectKey) && !urgent, // nobody it mends is below half HP
     // Acting on yourself works from anywhere, so there is no reason to walk first.
-    reaches: target === unit ? (tile) => tile.gx === unit.x && tile.gy === unit.y : inRange(target, skill.range),
+    reaches: target === unit ? (tile) => tile.gx === unit.x && tile.gy === unit.y : inRange(state.world, target, skill.range),
     worth: () => ({ value, kills: false }),
     intent: () => skillIntent(unit, skill.index, target),
   };

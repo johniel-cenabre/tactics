@@ -121,40 +121,9 @@ export function getTilesInManhattanRange(world, centerX, centerY, range) {
   return dist;
 }
 
+/** Shortest path from start to one tile as [{x,y}, …], or null. */
 export function getPath(world, startX, startY, endX, endY, units, movingUnit) {
-  if (startX === endX && startY === endY) return [{ x: startX, y: startY }];
-  const enemyOccupiedKeys = new Set(
-    units.filter((u) => u.hp > 0 && u.player !== movingUnit.player).map((u) => tileKey(world, u.x, u.y))
-  );
-  const parent = new Map();
-  const queue = [{ x: startX, y: startY }];
-  let qh = 0;
-  parent.set(tileKey(world, startX, startY), null);
-  const dirs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
-  const canPass = (x, y) => isWalkable(world, x, y) && !enemyOccupiedKeys.has(tileKey(world, x, y));
-
-  while (qh < queue.length) {
-    const { x, y } = queue[qh++];
-    if (x === endX && y === endY) {
-      const pathArr = [];
-      let cur = { x: endX, y: endY };
-      while (cur) {
-        pathArr.unshift(cur);
-        cur = parent.get(tileKey(world, cur.x, cur.y));
-      }
-      return pathArr;
-    }
-    for (const [dx, dy] of dirs) {
-      const nx = x + dx;
-      const ny = y + dy;
-      const k = tileKey(world, nx, ny);
-      if (parent.has(k)) continue;
-      if (!canPass(nx, ny)) continue;
-      parent.set(k, { x, y });
-      queue.push({ x: nx, y: ny });
-    }
-  }
-  return null;
+  return getPathToNearestOfTargets(world, startX, startY, [{ gx: endX, gy: endY }], units, movingUnit)?.path ?? null;
 }
 
 /**

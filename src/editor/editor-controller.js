@@ -1,38 +1,26 @@
 // Map editor interaction: paint tiles, place/erase units, resize, load/save.
 // Active only while ui screen === 'editor'. Reuses the game scene/camera/units.
 
-import { pointerToNdc, createTilePicker } from '../input/raycast.js';
+import { BoardGestures } from '../input/board-gestures.js';
+import { isWalkable } from '../world/grid.js';
 import { TileType } from '../world/tile-types.js';
 import {
   createBlankMap,
   mapFromWorld,
   worldFromMap,
-  unitsFromMap,
   validateMap,
 } from '../world/map-format.js';
+import { addMapUnits } from '../sim/map-units.js';
 import { createUnit, defaultFacing } from '../sim/unit.js';
 import { patchUi, uiState } from '../core/store.js';
 import { DEFAULT_SETTINGS } from '../config.js';
-
-const CLICK_DRAG_THRESHOLD_PX = 5;
-const ROTATE_SENSITIVITY = 0.004;
-const BLOCKED = new Set([TileType.TREE, TileType.WATER, TileType.ROCK]);
-
-function normalizeAngle(a) {
-  while (a > Math.PI) a -= 2 * Math.PI;
-  while (a < -Math.PI) a += 2 * Math.PI;
-  return a;
-}
 
 export class EditorController {
   constructor({ view, state, camera, units, bus }) {
     this.view = view;
     this.state = state;
-    this.camera = camera;
     this.units = units;
     this.bus = bus;
-    this.container = view.container;
-    this.pickTile = createTilePicker(view);
 
     this.enabled = false;
     this.mapName = 'Untitled';
@@ -44,35 +32,26 @@ export class EditorController {
     this.unitLevel = 1;
     this.unitFacing = defaultFacing(this.unitPlayer);
 
-    this._painting = false;
-    this._wantPaint = false; // true when this gesture should paint (click or Shift-drag)
     this._dirty = false;
     this._lastPaintKey = -1;
-    this._isPanning = false;
-    this._isRotating = false;
-    this._ctrlOnDown = false;
-    this._shiftOnDown = false;
-    this._prevNdc = null;
-    this._downPixel = { x: 0, y: 0 };
-    this._isTouch = false;
-    this._pinchDist = null;
-    this._pinchAngle = null;
 
-    this._bind();
+    // A click paints one tile and Shift-drag a stroke; the other buttons only pan.
+    const paints = ({ button, ctrl }) => button === 0 && !ctrl;
+    this.gestures = new BoardGestures({
+      view, camera,
+      isActive: () => this.enabled,
+      onTap: ({ gx, gy }, press) => { if (paints(press)) this.applyTile(gx, gy); },
+      draws: (press) => press.shift && paints(press),
+      onDraw: ({ gx, gy }) => this.applyTile(gx, gy),
+      onEnd: () => { this._flushTerrain(); this._lastPaintKey = -1; },
+    });
+    view.container.addEventListener('contextmenu', (e) => { if (this.enabled) e.preventDefault(); });
   }
 
   setEnabled(on) {
     this.enabled = !!on;
-    if (!on) {
-      this._painting = false;
-      this._wantPaint = false;
-      this._dirty = false;
-      this._prevNdc = null;
-      this._isPanning = false;
-      this._isRotating = false;
-    } else {
-      this.container.style.cursor = 'grab';
-    }
+    this._dirty = false;
+    this.gestures.cancel();
   }
 
   _syncUi(extra = {}) {
@@ -166,23 +145,7 @@ export class EditorController {
     this.view.setWorld(world);
     this.bus.emit('worldRebuilt', {});
 
-    const placements = unitsFromMap(map);
-    for (const p of placements) {
-      if (BLOCKED.has(world.type[p.y][p.x])) continue;
-      if (this.state.getUnitAtTile(p.x, p.y)) continue;
-      const unit = createUnit({
-        id: this.state.ids.next(),
-        player: p.player,
-        classKey: p.class,
-        x: p.x,
-        y: p.y,
-        level: p.level,
-        tag: p.tag || null,
-      });
-      if (p.facing) unit.facing = { dx: p.facing.dx, dy: p.facing.dy };
-      this.state.addUnit(unit);
-      this.units.addUnit(unit);
-    }
+    addMapUnits(this.state, map).forEach((unit) => this.units.addUnit(unit));
     this.units.updateBorders();
     this.view.requestRender();
     this._syncUi({ error: '' });
@@ -281,7 +244,7 @@ export class EditorController {
     }
 
     if (this.tool === 'unit') {
-      if (BLOCKED.has(world.type[gy][gx])) return;
+      if (!isWalkable(world, gx, gy)) return;
       const existing = this.state.getUnitAtTile(gx, gy);
       if (existing) {
         this.state.removeUnit(existing);
@@ -307,246 +270,15 @@ export class EditorController {
     // terrain
     world.type[gy][gx] = this.tileType;
     world.height[gy][gx] = this.height;
-    world.path[gy][gx] = !BLOCKED.has(this.tileType);
+    world.path[gy][gx] = isWalkable(world, gx, gy);
     this._dirty = true;
 
-    if (BLOCKED.has(this.tileType)) {
+    if (!isWalkable(world, gx, gy)) {
       const unit = this.state.getUnitAtTile(gx, gy);
       if (unit) {
         this.state.removeUnit(unit);
         this.units.removeUnit(unit);
       }
     }
-  }
-
-  // --- DOM ---
-
-  _bind() {
-    this._onPointerDown = this._onPointerDown.bind(this);
-    this._onPointerMove = this._onPointerMove.bind(this);
-    this._onPointerUp = this._onPointerUp.bind(this);
-    this._onWheel = this._onWheel.bind(this);
-    this._onContextMenu = (e) => {
-      if (!this.enabled) return;
-      if (this._isUiTarget(e.target)) return;
-      e.preventDefault();
-    };
-    this._onTouchStart = this._onTouchStart.bind(this);
-    this._onTouchMove = this._onTouchMove.bind(this);
-    this._onTouchEnd = this._onTouchEnd.bind(this);
-
-    window.addEventListener('pointerdown', this._onPointerDown);
-    window.addEventListener('pointermove', this._onPointerMove);
-    window.addEventListener('pointerup', this._onPointerUp);
-    window.addEventListener('wheel', this._onWheel, { passive: false });
-    window.addEventListener('contextmenu', this._onContextMenu);
-    this.container.addEventListener('touchstart', this._onTouchStart, { passive: false });
-    this.container.addEventListener('touchmove', this._onTouchMove, { passive: false });
-    this.container.addEventListener('touchend', this._onTouchEnd, { passive: false });
-    this.container.addEventListener('touchcancel', this._onTouchEnd, { passive: false });
-  }
-
-  _isUiTarget(target) {
-    const el = target && (target.nodeType === 1 ? target : target.parentElement);
-    return !!(el && el.closest(
-      'app-root, #map-editor-panel, #mode-select-overlay:not(.hidden), button, input, select, textarea, a',
-    ));
-  }
-
-  _onPointerDown(e) {
-    if (!this.enabled || e.pointerType === 'touch') return;
-    if (this._isUiTarget(e.target)) return;
-    // Right / middle button: pan only (no paint).
-    const panOnly = e.button === 1 || e.button === 2;
-    this._downPixel = { x: e.clientX, y: e.clientY };
-    this._isTouch = false;
-    this._ctrlOnDown = e.ctrlKey;
-    this._shiftOnDown = e.shiftKey;
-    this._prevNdc = pointerToNdc(this.container, e.clientX, e.clientY);
-    // Left + Shift = paint stroke; plain left = click-to-paint / drag-to-pan.
-    // Right / middle = pan only.
-    this._wantPaint = e.button === 0 && !e.ctrlKey && !panOnly;
-    this._painting = this._wantPaint && e.shiftKey;
-    this._lastPaintKey = -1;
-    if (panOnly) e.preventDefault();
-    this.container.style.cursor = this._painting ? 'crosshair' : 'grab';
-  }
-
-  _onPointerMove(e) {
-    if (!this.enabled || e.pointerType === 'touch') return;
-    this._drag(e.clientX, e.clientY, e.ctrlKey, e.shiftKey);
-  }
-
-  _drag(clientX, clientY, ctrlKey, shiftKey = false) {
-    if (this._prevNdc == null) return;
-    const dx = clientX - this._downPixel.x;
-    const dy = clientY - this._downPixel.y;
-    if (!this._isPanning && !this._isRotating && !this._painting
-      && (Math.abs(dx) > CLICK_DRAG_THRESHOLD_PX || Math.abs(dy) > CLICK_DRAG_THRESHOLD_PX)) {
-      if (ctrlKey || this._ctrlOnDown) {
-        this._isRotating = true;
-        this._wantPaint = false;
-      } else if (this._wantPaint && (shiftKey || this._shiftOnDown || this._painting)) {
-        // Shift-drag (or already painting): brush stroke
-        this._painting = true;
-      } else {
-        // Default drag = pan (same as in-game)
-        this._isPanning = true;
-        this._wantPaint = false;
-      }
-      this.camera.disableFollow();
-    }
-    if (this._isRotating) {
-      this.camera.rotate(dx, dy);
-      this._downPixel = { x: clientX, y: clientY };
-      this.container.style.cursor = 'grabbing';
-    } else if (this._isPanning) {
-      const curr = pointerToNdc(this.container, clientX, clientY);
-      this.camera.panFromNdc(this._prevNdc, curr, 1);
-      this._prevNdc = curr;
-      this.container.style.cursor = 'grabbing';
-    } else if (this._painting) {
-      const ndc = pointerToNdc(this.container, clientX, clientY);
-      const tile = this.pickTile(ndc.x, ndc.y);
-      if (tile) this.applyTile(tile.gx, tile.gy);
-      this.container.style.cursor = 'crosshair';
-    }
-  }
-
-  _onPointerUp(e) {
-    if (!this.enabled || e.pointerType === 'touch') return;
-    this._endDrag(e.clientX, e.clientY);
-  }
-
-  _endDrag(clientX, clientY) {
-    // Click (no pan/rotate/stroke): apply tool once.
-    if (this._prevNdc != null && !this._isPanning && !this._isRotating && this._wantPaint) {
-      const ndc = pointerToNdc(this.container, clientX, clientY);
-      const tile = this.pickTile(ndc.x, ndc.y);
-      if (tile) this.applyTile(tile.gx, tile.gy);
-    }
-    this._flushTerrain();
-    this._prevNdc = null;
-    this._isPanning = false;
-    this._isRotating = false;
-    this._ctrlOnDown = false;
-    this._shiftOnDown = false;
-    this._painting = false;
-    this._wantPaint = false;
-    this._lastPaintKey = -1;
-    this.container.style.cursor = this.enabled ? 'grab' : 'grab';
-  }
-
-  _onWheel(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    e.preventDefault();
-    this.camera.disableFollow();
-    this.camera.zoom(e.deltaY);
-  }
-
-  _touchCoords(e) {
-    if (e.touches && e.touches.length > 0) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    if (e.changedTouches && e.changedTouches.length > 0) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
-    return { x: 0, y: 0 };
-  }
-
-  _touchDistance(touches) {
-    if (!touches || touches.length < 2) return 0;
-    return Math.hypot(touches[1].clientX - touches[0].clientX, touches[1].clientY - touches[0].clientY);
-  }
-
-  _touchAngle(touches) {
-    return Math.atan2(
-      touches[1].clientY - touches[0].clientY,
-      touches[1].clientX - touches[0].clientX,
-    );
-  }
-
-  _beginTwoFingerTouch(touches) {
-    this._pinchDist = this._touchDistance(touches);
-    this._pinchAngle = this._touchAngle(touches);
-    this._prevNdc = null;
-    this._isPanning = false;
-    this._isRotating = false;
-    this._painting = false;
-  }
-
-  _onTouchStart(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    if (e.touches.length === 2) {
-      this._beginTwoFingerTouch(e.touches);
-      return;
-    }
-    if (e.touches.length !== 1) return;
-    this._pinchDist = null;
-    this._pinchAngle = null;
-    const c = this._touchCoords(e);
-    this._downPixel = { x: c.x, y: c.y };
-    this._isTouch = true;
-    this._ctrlOnDown = false;
-    this._shiftOnDown = false;
-    this._prevNdc = pointerToNdc(this.container, c.x, c.y);
-    this._wantPaint = true;
-    this._painting = false;
-    this._lastPaintKey = -1;
-  }
-
-  _onTouchMove(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      if (this._pinchDist == null) {
-        this._beginTwoFingerTouch(e.touches);
-        return;
-      }
-      const d = this._touchDistance(e.touches);
-      const angle = this._touchAngle(e.touches);
-      if (this._pinchDist != null && this._pinchDist > 0) {
-        this.camera.disableFollow();
-        this.camera.zoom(-(d - this._pinchDist), 0.15);
-      }
-      if (this._pinchAngle != null) {
-        const delta = normalizeAngle(angle - this._pinchAngle);
-        if (Math.abs(delta) > 0.001) {
-          this.camera.disableFollow();
-          this.camera.rotate(-delta / ROTATE_SENSITIVITY, 0);
-        }
-      }
-      this._pinchDist = d;
-      this._pinchAngle = angle;
-      return;
-    }
-    if (e.touches.length !== 1) return;
-    e.preventDefault();
-    const c = this._touchCoords(e);
-    // One-finger drag pans (tap still paints via _endDrag).
-    this._drag(c.x, c.y, false, false);
-  }
-
-  _onTouchEnd(e) {
-    if (!this.enabled) return;
-    if (e.touches.length === 1) {
-      this._pinchDist = null;
-      this._pinchAngle = null;
-      const t = e.touches[0];
-      this._downPixel = { x: t.clientX, y: t.clientY };
-      this._isTouch = true;
-      this._prevNdc = pointerToNdc(this.container, t.clientX, t.clientY);
-      this._wantPaint = true;
-      this._painting = false;
-      this._lastPaintKey = -1;
-      return;
-    }
-    if (e.touches.length < 2) {
-      this._pinchDist = null;
-      this._pinchAngle = null;
-    }
-    if (e.touches.length >= 1) return;
-    const c = this._touchCoords(e);
-    this._isTouch = false;
-    this._endDrag(c.x, c.y);
   }
 }

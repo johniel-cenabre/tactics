@@ -1,7 +1,7 @@
-// Plays one CPU vs CPU match without the renderer. Shared by the simulation scripts.
+// Plays one CPU vs CPU match without the renderer.
 
 import { decideIntent } from '../../src/ai/planner.js';
-import { endTurnWithFacing, pickSpreadPlacementTile } from '../../src/ai/helpers.js';
+import { endTurnWithFacing, pickPlacementTile } from '../../src/ai/helpers.js';
 import { createSettings } from '../../src/config.js';
 import { EventBus } from '../../src/core/events.js';
 import { GameController } from '../../src/sim/commands.js';
@@ -52,6 +52,6 @@ export async function playMatch({ armies, seed, difficulty = 'hard', settings, o
 function placeUnit(state, player, classKey) {
   const taken = new Set(state.units.map((u) => state.tileKey(u.x, u.y)));
   const tiles = sortTilesByDistanceToCenter(state.world, getBaseTiles(state.world, player, taken));
-  const { gx: x, gy: y } = pickSpreadPlacementTile(state, player, tiles);
+  const { gx: x, gy: y } = pickPlacementTile(state, player, tiles);
   state.addUnit(createUnit({ id: state.ids.next(), player, classKey, x, y }));
 }

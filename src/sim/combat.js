@@ -1,11 +1,12 @@
-// Combat resolution: hit/miss + damage math, HP application (with vodoo mirror
+// Combat resolution: hit/miss + damage math, HP application (shared under Vodoo
 // and death), and knockback. Pure with respect to rendering: it mutates state
 // and emits domain events via the provided SimContext.
 //
 // SimContext = { state, rng, emit(type,payload), onDeath(victim, killer) }
 
 import { getEffectiveStat } from './unit.js';
-import { strikesTwice, vodooVictimId } from './temp-effects.js';
+import { takeDamage } from './mp-shield.js';
+import { linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from './temp-effects.js';
 import { getKnockbackResult } from '../world/grid.js';
 
 // Flanking multipliers: striking a unit from behind hurts most, the sides less,
@@ -35,26 +36,27 @@ export function directionalMultiplier(attacker, victim) {
 
 /** How hard a unit is to hit: an attacker whose DEX reaches this never misses. */
 export function evasion(unit) {
-  return Math.max(0.001, getEffectiveStat(unit, 'agi') + getEffectiveStat(unit, 'luk') * 0.3);
+  return Math.max(0.001, getEffectiveStat(unit, 'agi') * 0.9 + getEffectiveStat(unit, 'luk') * 0.3);
 }
 
 function rollToHit(attacker, target, rng) {
   return rng.next() * evasion(target) <= getEffectiveStat(attacker, 'dex') * directionalMultiplier(attacker, target);
 }
 
+/** What a basic attack takes off if it hits, before flanking. */
+export function basicDamage(attacker, target) {
+  const raw =
+    getEffectiveStat(attacker, 'str') * 0.6 +
+    getEffectiveStat(attacker, 'dex') * 0.2 +
+    getEffectiveStat(attacker, 'int') * 0.1 -
+    (getEffectiveStat(target, 'vit') * 0.3 + getEffectiveStat(target, 'luk') * 0.2);
+  return Math.max(1, Math.floor(raw));
+}
+
 /** Roll a single basic-attack strike outcome. */
 export function computeStrikeOutcome(attacker, target, rng) {
   const isHit = rollToHit(attacker, target, rng);
-  let damage = 0;
-  if (isHit) {
-    const raw =
-      getEffectiveStat(attacker, 'str') * 0.7 +
-      getEffectiveStat(attacker, 'dex') * 0.2 +
-      getEffectiveStat(attacker, 'int') * 0.1 -
-      (getEffectiveStat(target, 'vit') * 0.3 + getEffectiveStat(target, 'luk') * 0.2);
-    damage = Math.max(1, Math.floor(raw));
-  }
-  return { isHit, damage };
+  return { isHit, damage: isHit ? basicDamage(attacker, target) : 0 };
 }
 
 /** Strikes for a basic attack: one, plus a second if doubleAttack is active. */
@@ -66,25 +68,25 @@ export function computeStrikes(attacker, target, rng) {
   return strikes;
 }
 
-/**
- * When a unit under Vodoo loses HP from a hit, mirror that loss onto the
- * linked enemy. Does not recurse.
- */
-export function applyVodooMirrorHpLoss(ctx, damagedUnit, hpLost) {
-  if (!damagedUnit || hpLost <= 0) return;
-  const victimId = vodooVictimId(damagedUnit);
-  if (victimId == null || victimId === damagedUnit.id) return;
-  const victim = ctx.state.units.find((u) => u.id === victimId && u.hp > 0);
-  if (!victim) return;
-  victim.hp = Math.max(0, victim.hp - hpLost);
-  ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(hpLost), kind: 'vodoo' });
-  ctx.emit('unitStatsChanged', { unit: victim });
-  if (victim.hp <= 0 && ctx.onDeath) ctx.onDeath(victim, damagedUnit);
+/** Each of these units under Vodoo suffers part of a hit. That part is never passed on again. */
+function sufferVodoo(ctx, killer, targets, share) {
+  if (share <= 0) return;
+  for (const unit of targets) {
+    takeDamage(unit, share);
+    ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: String(share), kind: 'vodoo' });
+    ctx.emit('unitStatsChanged', { unit });
+    if (unit.hp <= 0 && ctx.onDeath) ctx.onDeath(unit, killer);
+  }
+}
+
+/** A blow on a unit under Vodoo hurts the others under it too. */
+export function hurtLinked(ctx, victim, amount, killer) {
+  sufferVodoo(ctx, killer, vodooLinked(ctx.state.units, victim), linkedHit(amount));
 }
 
 /**
  * Central HP change. Handles heal, spell/physical hit roll, floating text,
- * vodoo mirror, and death. Returns whether it hit (heals always "hit").
+ * Vodoo, and death. Returns whether it hit (heals always "hit").
  *
  * @param {object} opts
  * @param {object} opts.attacker source unit (for hit roll / death credit)
@@ -120,12 +122,16 @@ export function applyDamage(ctx, opts) {
     if (!isSelfDamage && !opts.ignoreFacing) {
       amount = Math.max(1, Math.round(amount * directionalMultiplier(attacker, victim)));
     }
-    const before = victim.hp;
-    victim.hp = Math.max(0, victim.hp - amount);
-    ctx.emit('unitDamaged', { attacker, victim, amount: before - victim.hp });
-    ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(amount), kind: 'damage' });
+    const sharing = isSelfDamage ? [] : vodooTargets(ctx.state.units, victim);
+    const share = shareHit(amount, sharing.length);
+    amount = share.own;
+    const lost = takeDamage(victim, amount);
+    ctx.emit('unitDamaged', { attacker, victim, amount: lost.hp + lost.mp });
+    if (lost.mp) ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: `-${lost.mp} MP`, kind: 'mana' });
+    if (amount > lost.mp) ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(amount - lost.mp), kind: 'damage' });
     ctx.emit('unitStatsChanged', { unit: victim, selfCost: !!opts.selfCost });
-    applyVodooMirrorHpLoss(ctx, victim, amount);
+    sufferVodoo(ctx, victim, sharing, share.each);
+    if (!isSelfDamage) hurtLinked(ctx, victim, amount, attacker);
     if (victim.hp <= 0 && ctx.onDeath) ctx.onDeath(victim, attacker);
   } else {
     ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: 'MISS', kind: 'miss' });
@@ -134,12 +140,24 @@ export function applyDamage(ctx, opts) {
 }
 
 /**
+ * Where a push takes the target, and what running into something on the way costs it.
+ * The attacker can be a copy on another tile, to weigh up a push from there.
+ */
+export function resolvePush(state, attacker, target, tilesToPush) {
+  const others = state.units.filter((u) => u.id !== attacker.id);
+  const pusher = { x: attacker.x, y: attacker.y, str: getEffectiveStat(attacker, 'str') };
+  return getKnockbackResult(state.world, others, pusher, target, tilesToPush);
+}
+
+/**
  * Apply a knockback from attacker onto target, moving it and applying collision
- * damage. Emits a 'unitKnockback' event with old/new coords for animation.
+ * damage, which always lands. Emits a 'unitKnockback' event with old/new coords for
+ * animation. A target the blow has already killed stays where it fell.
  */
 export function applyKnockback(ctx, attacker, target, tilesToPush) {
+  if (target.hp <= 0) return;
   const { state } = ctx;
-  const knock = getKnockbackResult(state.world, state.units, attacker, target, tilesToPush);
+  const knock = resolvePush(state, attacker, target, tilesToPush);
   const oldGx = target.x;
   const oldGy = target.y;
   target.x = knock.newGx;
@@ -147,7 +165,7 @@ export function applyKnockback(ctx, attacker, target, tilesToPush) {
   state.updateUnitTileIndex(target, oldGx, oldGy);
   ctx.emit('unitKnockback', { unit: target, from: { gx: oldGx, gy: oldGy }, to: { gx: knock.newGx, gy: knock.newGy } });
   if (knock.collisionDamage > 0) {
-    applyDamage(ctx, { attacker, victim: target, amount: knock.collisionDamage, ignoreFacing: true });
+    applyDamage(ctx, { attacker, victim: target, amount: knock.collisionDamage, preHit: true, ignoreFacing: true });
     if (target.hp > 0) ctx.emit('powerupCheck', { unit: target });
   } else {
     if (target.hp > 0) ctx.emit('powerupCheck', { unit: target });

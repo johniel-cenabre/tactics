@@ -16,7 +16,8 @@ const ZOOM_MIN = 1;
 const ZOOM_MAX = 40;
 const ELEVATION_MIN = -Math.PI * 0.4;
 const ELEVATION_MAX = Math.PI * 0.4;
-const ROTATE_SENSITIVITY = 0.004;
+/** Radians turned per pixel dragged. */
+export const ROTATE_SENSITIVITY = 0.004;
 
 export class CameraController {
   constructor(view, tween) {
@@ -98,13 +99,13 @@ export class CameraController {
   }
 
   /** Pan by dragging the ground plane from one NDC point to another. */
-  panFromNdc(prevNdc, currNdc, sensitivity = 1) {
+  panFromNdc(prevNdc, currNdc) {
     this._panPlane.setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, this.target.y, 0));
     this._raycaster.setFromCamera(new THREE.Vector2(prevNdc.x, prevNdc.y), this.camera);
     this._raycaster.ray.intersectPlane(this._panPlane, this._panPrev);
     this._raycaster.setFromCamera(new THREE.Vector2(currNdc.x, currNdc.y), this.camera);
     this._raycaster.ray.intersectPlane(this._panPlane, this._panHit);
-    const delta = this._panPrev.sub(this._panHit).multiplyScalar(sensitivity);
+    const delta = this._panPrev.sub(this._panHit);
     this.target.add(delta);
     this.camera.position.add(delta);
     this.camera.lookAt(this.target);

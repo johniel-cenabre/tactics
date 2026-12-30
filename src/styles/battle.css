@@ -116,6 +116,7 @@
 .skill-cost { display: flex; align-items: center; gap: 4px; color: var(--gold-light); }
 .skill-cost .icon { width: 16px; height: 16px; }
 .skill-text { grid-column: 1 / -1; }
+.skill-warning { grid-column: 1 / -1; font-weight: 600; color: var(--red); }
 
 .danger-btn { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: 9px; height: 52px; padding: 0 16px; font: 600 1rem/1 var(--text); cursor: pointer; }
 .danger-btn.on .icon { animation: bump 0.4s var(--spring); }

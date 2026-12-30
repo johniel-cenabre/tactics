@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { unitStatusEffects, unitSummary } from '../src/sim/unit.js';
-import { createUnit } from '../src/sim/unit.js';
+import { createUnit, growLevel, unitStatusEffects, unitSummary } from '../src/sim/unit.js';
+
+describe('createUnit', () => {
+  it('a unit made at a higher level has the stats of one that climbed to it', () => {
+    const climbed = createUnit({ id: 1, player: 1, classKey: 'knight', x: 0, y: 0 });
+    growLevel(climbed);
+    growLevel(climbed);
+    expect(createUnit({ id: 1, player: 1, classKey: 'knight', x: 0, y: 0, level: 3 })).toEqual(climbed);
+    expect(climbed).toMatchObject({ level: 3, hp: 33, maxHp: 33, str: 18 });
+  });
+});
 
 describe('unitStatusEffects', () => {
   it('returns none when no temp effects', () => {

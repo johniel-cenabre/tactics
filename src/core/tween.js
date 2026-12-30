@@ -7,7 +7,7 @@
 // scheduler advances all tweens and invokes an optional global onFrame hook
 // (used by the renderer to mark the scene dirty).
 
-export const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const easeInOutQuad = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 export const easeOutQuad = (t) => 1 - (1 - t) * (1 - t);
 export const linear = (t) => t;
 
@@ -16,7 +16,6 @@ export class TweenScheduler {
     /** @type {Set<object>} */
     this._tweens = new Set();
     this._running = false;
-    this._raf = null;
     this._lastTime = 0;
     /** Playback speed; 0 pauses everything, large values fast-forward. */
     this.timeScale = 1;
@@ -45,7 +44,6 @@ export class TweenScheduler {
       onUpdate,
       onComplete,
       ease,
-      done: false,
       cancel: () => {
         this._tweens.delete(tween);
       },
@@ -55,16 +53,11 @@ export class TweenScheduler {
     return tween;
   }
 
-  /** Convenience: run a callback every frame for `duration` ms. */
-  during(duration, onUpdate, onComplete) {
-    return this.add({ duration, onUpdate, onComplete, ease: linear });
-  }
-
   _ensureRunning() {
     if (this._running) return;
     this._running = true;
     this._lastTime = performance.now();
-    this._raf = requestAnimationFrame(this._tick);
+    requestAnimationFrame(this._tick);
   }
 
   _tick = (now) => {
@@ -95,18 +88,7 @@ export class TweenScheduler {
 
     if (this.onFrame) this.onFrame();
 
-    if (this._tweens.size > 0) {
-      this._raf = requestAnimationFrame(this._tick);
-    } else {
-      this._running = false;
-      this._raf = null;
-    }
+    if (this._tweens.size > 0) requestAnimationFrame(this._tick);
+    else this._running = false;
   };
-
-  clear() {
-    this._tweens.clear();
-    if (this._raf) cancelAnimationFrame(this._raf);
-    this._running = false;
-    this._raf = null;
-  }
 }

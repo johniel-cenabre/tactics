@@ -21,7 +21,7 @@ class OnlineConnect extends SignalWatcher(LitElement) {
   async _copy(text) {
     try {
       if (navigator.clipboard && text) await navigator.clipboard.writeText(text);
-    } catch (_) { /* clipboard may be unavailable; the code is still selectable */ }
+    } catch { /* clipboard may be unavailable; the code is still selectable */ }
   }
 
   render() {
@@ -42,6 +42,7 @@ class OnlineConnect extends SignalWatcher(LitElement) {
     if (view === 'hosting') return this._renderHosting(o);
     if (view === 'joining') return this._renderJoining();
     if (view === 'joined') return this._renderJoined(o);
+    if (view === 'lost') return this._renderLost();
     return this._renderMenu();
   }
 
@@ -105,6 +106,14 @@ class OnlineConnect extends SignalWatcher(LitElement) {
       </div>
       <div class="online-connect-actions">
         <button type="button" @click=${() => actions.onlineCancel()}>Cancel</button>
+      </div>`;
+  }
+
+  _renderLost() {
+    return html`
+      <p class="online-instruction" role="alert">Your opponent left or lost their connection, so this match cannot go on.</p>
+      <div class="online-connect-actions">
+        <button type="button" @click=${() => { actions.onlineCancel(); actions.quit(); }}>Leave match</button>
       </div>`;
   }
 }

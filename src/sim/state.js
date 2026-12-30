@@ -65,10 +65,6 @@ export class GameState {
     this.aiDraftPreference = 'auto';
   }
 
-  get world_() {
-    return this.world;
-  }
-
   tileKey(gx, gy) {
     return gy * this.world.w + gx;
   }
@@ -147,11 +143,6 @@ export class GameState {
     return Math.ceil(turns / Math.max(1, this.getLivingUnits().length));
   }
 
-  /** Non-summoned living units, used for win checks. */
-  getCoreLivingUnits(player) {
-    return this.units.filter((u) => u.hp > 0 && u.player === player && u.summonedBy == null);
-  }
-
   getActiveUnit() {
     if (!this.initiativeOrder.length) return null;
     const id = this.initiativeOrder[this.currentTurnIndex];
@@ -160,10 +151,12 @@ export class GameState {
 
   /** Whether the local human controls the current turn (mode-aware). */
   isHumanTurn() {
-    if (this.gameMode === 'cvcpu') return false;
-    if ((this.gameMode === 'pvcpu' || this.gameMode === 'story') && this.currentPlayer !== 1) return false;
-    if (this.gameMode === 'online' && this.currentPlayer !== this.localPlayerNumber) return false;
-    return true;
+    return this.isLocalHuman(this.currentPlayer);
+  }
+
+  /** Whether a player is a human at this screen, rather than the CPU or an online opponent. */
+  isLocalHuman(player) {
+    return this.gameMode === 'online' ? player === this.localPlayerNumber : !this.isCPUPlayer(player);
   }
 
   isCPUPlayer(player) {

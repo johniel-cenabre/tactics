@@ -3,11 +3,11 @@ import { GameState } from '../src/sim/state.js';
 import { TileType } from '../src/world/tile-types.js';
 import { flatWorld } from './helpers.js';
 import { decidePlayingIntent } from '../src/ai/playing-ai.js';
+import { listStrikes } from '../src/ai/strikes.js';
+import { mayPayHp } from '../src/ai/hp-rules.js';
 import { FACING_FRONT_MULT, FACING_SIDE_MULT, FACING_BACK_MULT } from '../src/sim/combat.js';
 import {
-  canKillWithBasicAttack,
-  pickSpreadPlacementTile,
-  maxBasicAttackDamage,
+  pickPlacementTile,
   tileThreatScore,
   safestTileAgainstThreat,
   pickDefensiveFacing,
@@ -51,9 +51,46 @@ function playingState(over = {}) {
 describe('AI helpers', () => {
   it('detects killable targets from basic attack damage', () => {
     const attacker = unit({ str: 20, dex: 20 });
-    const target = unit({ id: 2, player: 2, hp: 5, vit: 1, luk: 1 });
-    expect(maxBasicAttackDamage(attacker, target)).toBeGreaterThanOrEqual(5);
-    expect(canKillWithBasicAttack(attacker, target)).toBe(true);
+    const target = unit({ id: 2, player: 2, x: 1, hp: 5, vit: 1, luk: 1 });
+    const state = playingState({ units: [attacker, target] });
+    const [attack] = listStrikes(state, attacker);
+    expect(attack.worth({ gx: 0, gy: 0 }).kills).toBe(true);
+  });
+
+  it('steals for a time only from those who have the stats, and from whoever has most', () => {
+    const vampire = unit({ class: 'vampire', player: 2, x: 5, y: 5, mp: 5, str: 1 });
+    const gazesAt = (...enemies) => {
+      const units = enemies.map((e, i) => unit({ id: i + 2, x: 5 + i, y: 8, ...e }));
+      const intent = decidePlayingIntent(playingState({ units: [vampire, ...units] }), vampire);
+      return intent.type === 'skill' ? intent.targetId : null;
+    };
+    expect(gazesAt({ vit: 1 })).toBe(null);
+    expect(gazesAt({ agi: 1 })).toBe(null);
+    expect(gazesAt({ vit: 1 }, {})).toBe(3);
+    expect(gazesAt({ vit: 2, hp: 20 }, {})).toBe(3); // the first is weaker, but gives less
+    expect(gazesAt({ hp: 20 }, {})).toBe(2);
+  });
+
+  it('pays HP for a skill from 40% HP up, or for a sure kill, but never its life', () => {
+    const skill = { hpCost: 3 };
+    expect(mayPayHp(unit({ hp: 12 }), skill)).toBe(true);
+    expect(mayPayHp(unit({ hp: 11 }), skill)).toBe(false);
+    expect(mayPayHp(unit({ hp: 11 }), skill, () => true)).toBe(true);
+    expect(mayPayHp(unit({ hp: 3 }), skill, () => true)).toBe(false);
+    expect(mayPayHp(unit({ hp: 3, maxHp: 3 }), skill)).toBe(false);
+    expect(mayPayHp(unit({ hp: 1 }), { cost: 5 })).toBe(true); // no HP to pay
+  });
+
+  it('goes berserk below 40% HP only for a kill that cannot miss', () => {
+    const goesBerserk = (hp, enemy) => {
+      const berserker = unit({ class: 'berserker', level: 2, str: 16, dex: 8, hp });
+      const state = playingState({ units: [berserker, unit({ id: 2, player: 2, x: 1, ...enemy })] });
+      return listStrikes(state, berserker).some((s) => s.skill?.effectKey === 'berserk' && s.reaches({ gx: 0, gy: 0 }));
+    };
+    expect(goesBerserk(12, { hp: 30 })).toBe(true); // 40% exactly
+    expect(goesBerserk(11, { hp: 30 })).toBe(false);
+    expect(goesBerserk(11, { hp: 9, agi: 5 })).toBe(true); // always hit, dies
+    expect(goesBerserk(11, { hp: 9, agi: 9 })).toBe(false); // dies if hit, but can dodge
   });
 
   it('tileThreatScore weights back exposure higher than facing the threat', () => {
@@ -132,7 +169,7 @@ describe('AI helpers', () => {
     expect(pick).toEqual({ gx: 5, gy: 3, dist: 1 });
   });
 
-  it('picks placement tile farthest from allies', () => {
+  it('places units next to their allies', () => {
     const state = playingState();
     state.units = [
       unit({ id: 1, player: 2, x: 1, y: 1 }),
@@ -143,8 +180,10 @@ describe('AI helpers', () => {
       { gx: 5, gy: 5 },
       { gx: 2, gy: 1 },
     ];
-    const pick = pickSpreadPlacementTile(state, 2, tiles);
-    expect(pick).toEqual({ gx: 5, gy: 5 });
+    expect(pickPlacementTile(state, 2, [tiles[1], tiles[2]])).toEqual({ gx: 2, gy: 1 });
+    state.units = [];
+    expect(pickPlacementTile(state, 2, tiles)).toBe(tiles[0]);
+    expect(pickPlacementTile(state, 2, [])).toBe(null);
   });
 });
 

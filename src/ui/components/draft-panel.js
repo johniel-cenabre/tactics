@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
+import { describeCost } from '../describe-action.js';
 import { icon } from '../icons.js';
 import { CLASSES } from '../../data/classes.js';
 import { CLASS_SKILLS } from '../../data/skills.js';
@@ -76,7 +77,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
         <dl class="stats">${STATS.map(([label, key]) => html`<div><dt>${label}</dt><dd>${c[key]}</dd></div>`)}</dl>
         <ul class="draft-skills">
           ${(CLASS_SKILLS[classKey] || []).map((sk) => html`
-            <li><strong>${sk.name}</strong> <small>${sk.hpCost ? `${sk.hpCost} HP` : `${sk.cost} MP`}, level ${sk.level}</small><span>${sk.description}</span></li>`)}
+            <li><strong>${sk.name}</strong> <small>${describeCost(sk)}, level ${sk.level}</small><span>${sk.description}</span></li>`)}
         </ul>
         <button type="button" class="btn btn-gold" ?disabled=${!d.isHumanTurn} @click=${() => this._confirm(classKey)}>Choose ${c.name}</button>
       </section>`;

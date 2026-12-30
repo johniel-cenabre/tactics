@@ -91,6 +91,7 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 uFade;     // greyscale, opacity
   uniform vec3 uIdle;
   uniform vec4 uOutline;  // color + strength
+  uniform vec3 uUnitLight;
   uniform float uTime;
   varying vec2 vPx;
   varying float vRise;
@@ -100,6 +101,7 @@ const FRAGMENT = /* glsl */ `
     float breath = 0.5 + 0.5 * sin((uTime + uIdle.y * 3.0) * ${BREATH_RATE});
     px.y += (breath - 1.0) * uIdle.x * (1.3 + uIdle.z * 1.4) * ${artPx(1)} * smoothstep(${artPx(17)}, ${artPx(30)}, vRise);
     vec4 c = texture2D(uMap, px / uSize, -0.5); // favor the sharper mip level
+    c.rgb *= uUnitLight;
     if (uOutline.a > 0.0 && c.a < 0.5) {
       vec2 s = uSize;
       float o = ${artPx(1)};
@@ -158,7 +160,7 @@ export class Afterimages {
         uMap: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() },
         uOff: { value: new THREE.Vector2() }, uSide: { value: 1 }, uPose: { value: new THREE.Vector4() },
         uTint: { value: new THREE.Vector4() }, uFade: { value: new THREE.Vector2() }, uIdle: { value: new THREE.Vector3() },
-        uOutline: { value: new THREE.Vector4() }, uTime: sharedUniforms.uTime,
+        uOutline: { value: new THREE.Vector4() }, uTime: sharedUniforms.uTime, uUnitLight: sharedUniforms.uUnitLight,
       };
       const mesh = new THREE.Mesh(QUAD, new THREE.ShaderMaterial({
         vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms,
@@ -220,6 +222,7 @@ export class SpriteFigure extends THREE.Group {
       uIdle: { value: new THREE.Vector3(1, phase, 0) },
       uOutline: { value: new THREE.Vector4(1, 1, 1, 0) },
       uTime: sharedUniforms.uTime,
+      uUnitLight: sharedUniforms.uUnitLight,
     };
     this.body = new THREE.Mesh(QUAD, new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: this.uniforms,
@@ -237,8 +240,18 @@ export class SpriteFigure extends THREE.Group {
       this.add(mesh);
     }
 
+    this.wear(key);
+  }
+
+  /** Put on a hero's art as soon as it has loaded. */
+  wear(classKey) {
+    const key = HERO_SPRITES[classKey] ? classKey : 'knight';
     this.ready = loadHeroArt(key).then((tex) => {
+      this.art = HERO_SPRITES[key];
       this.uniforms.uMap.value = tex;
+      this.uniforms.uSize.value.set(...this.art.size);
+      this._shown = '';
+      this.stand();
       this.body.visible = this.shadow.visible = true;
     }).catch((err) => console.error(`[sprites] ${key} failed to load`, err));
   }

@@ -6,21 +6,21 @@ export const damageEffects = {
   arcaneBolt(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.ceil(getEff(u, 'int') * 0.9 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3)));
+    const d = Math.max(1, Math.ceil(getEff(u, 'int') * 0.8 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3)));
     ctx.damage(t, d, { spell: true });
   },
 
   pierce(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.6));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.7));
     ctx.damage(t, d);
   },
 
   snipe(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'dex') * 0.8 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'dex') * 0.7 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d);
   },
 
@@ -34,15 +34,15 @@ export const damageEffects = {
   berserk(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    ctx.damage(t, Math.max(1, Math.floor(getEff(u, 'str') - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2))));
-    ctx.damage(u, 3, { selfCost: true });
+    ctx.damage(t, Math.max(1, Math.floor(getEff(u, 'str') * 0.85 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2))));
+    ctx.damage(u, 4, { selfCost: true });
   },
 
   drain(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
     const armor = getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3;
-    const dHp = Math.max(1, Math.ceil(getEff(u, 'int') * 0.7 - armor));
+    const dHp = Math.max(1, Math.ceil(getEff(u, 'int') * 0.6 - armor));
     const dMp = Math.min(t.mp, Math.max(1, Math.ceil(getEff(u, 'int') * 0.4 - armor)));
     ctx.damage(t, dHp, { spell: true });
     ctx.damage(u, dHp, { heal: true });
@@ -55,21 +55,21 @@ export const damageEffects = {
   shuriken(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.7 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.8 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d);
   },
 
   chokuto(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.4 + getEff(u, 'dex') * 0.4 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.6 + getEff(u, 'dex') * 0.5 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d);
   },
 
   bite(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.7 + getEff(u, 'agi') * 0.1 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.5 + getEff(u, 'agi') * 0.4 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d);
   },
 
@@ -97,7 +97,7 @@ export const damageEffects = {
   feast(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.8 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.85 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     const isHit = ctx.damage(t, d);
     if (isHit) ctx.damage(u, d, { heal: true });
   },
@@ -123,25 +123,16 @@ export const damageEffects = {
   gnaw(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 1.2 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d, { spell: true });
     ctx.damage(u, d, { heal: true });
-  },
-
-  malediction(ctx) {
-    const { u, t, getEff } = ctx;
-    if (!t) return;
-    const d = Math.max(1, Math.ceil((getEff(u, 'int') * 0.4 + getEff(u, 'luk') * 0.3) - (getEff(t, 'int') * 0.3 + getEff(t, 'luk') * 0.2)));
-    const dVal = Math.max(1, Math.ceil(d * 0.3));
-    ctx.debuff(t, { luk: dVal, int: dVal, str: dVal, vit: dVal, agi: dVal, dex: dVal }, 3);
-    ctx.damage(t, d, { spell: true });
-    ctx.statText(t.x, t.y, `-${dVal} ALL STATS`, false);
   },
 
   skewer(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.8 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.9 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    if (!ctx.damage(t, d)) return;
     ctx.debuff(t, { agi: d }, 3);
     ctx.statText(t.x, t.y, `-${d} AGI`, false);
   },

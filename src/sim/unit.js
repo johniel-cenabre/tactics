@@ -2,11 +2,10 @@
 // position + status components); these helpers keep its shape consistent and
 // compute effective stats including temporary buffs/debuffs.
 
-import { BASE_MOVES, MOVES_PER_AGI } from '../config.js';
+import { BASE_MOVES, LEVEL_GROWTH, LEVEL_RESTORE, MOVES_PER_AGI } from '../config.js';
 import { CLASSES } from '../data/classes.js';
-import { CLASS_LOOK } from '../data/class-look.js';
 import { getSkillEffectDisplayTitle } from '../data/skills.js';
-import { effectTotal } from './temp-effects.js';
+import { effectTotal, onLoan } from './temp-effects.js';
 
 /** Team-default facing as a grid vector: P1 (bottom) looks up, P2 (top) looks down. */
 export function defaultFacing(player) {
@@ -21,21 +20,19 @@ export function facingToward(fromX, fromY, toX, toY) {
   return { dx, dy };
 }
 
-/** Create a live unit object from a class template. */
+/** Create a live unit object from a class template, grown to its level. */
 export function createUnit({ id, player, classKey, x, y, level = 1, tag = null }) {
   const template = CLASSES[classKey];
-  const look = CLASS_LOOK[classKey] || CLASS_LOOK.knight;
-  return {
+  const unit = {
     id,
     player,
     x,
     y,
-    level,
-    tag: tag || null,
+    level: 1,
+    tag,
     facing: defaultFacing(player),
     name: template.name,
     class: classKey,
-    hairColor: look.hair,
     hp: template.hp,
     maxHp: template.maxHp,
     mp: template.mp,
@@ -47,9 +44,27 @@ export function createUnit({ id, player, classKey, x, y, level = 1, tag = null }
     luk: template.luk,
     int: template.int,
     range: template.range,
-    // runtime-only fields added lazily: tempBuffs, tempDebuffs, summonedBy,
-    // summonedSkills, isReanimated, deathOrder
+    // runtime-only fields added lazily: tempBuffs, tempDebuffs, isReanimated, deathOrder
   };
+  while (unit.level < level) growLevel(unit);
+  return unit;
+}
+
+/** One level up: everything grows, and part of the HP and MP comes back. */
+export function growLevel(unit) {
+  unit.level += 1;
+  const grown = (v) => Math.max(1, Math.ceil(v * LEVEL_GROWTH));
+  for (const [left, full] of [['hp', 'maxHp'], ['mp', 'maxMp']]) {
+    const loan = onLoan(unit, full);
+    unit[full] = grown(unit[full] - loan) + loan;
+    unit[left] = Math.min(unit[full], unit[left] + Math.ceil(unit[full] * LEVEL_RESTORE));
+  }
+  for (const shape of [unit, unit.trueForm]) { // whoever is in another shape grows in both
+    if (!shape) continue;
+    for (const key of STAT_KEYS) shape[key] = grown(shape[key]);
+    if (shape.range > 3) shape.range = grown(shape.range);
+  }
+  if (unit.trueForm) unit.trueForm.maxHp = grown(unit.trueForm.maxHp);
 }
 
 /** Base stat plus every buff, less every debuff; never below zero. */
@@ -77,7 +92,7 @@ export function isLowHp(unit) {
   return unit && unit.hp > 0 && unit.hp <= unit.maxHp * 0.25;
 }
 
-const STAT_KEYS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
+export const STAT_KEYS = ['str', 'agi', 'vit', 'dex', 'luk', 'int'];
 
 /** UI-facing buff/debuff entries, one per effect the unit carries. */
 export function unitStatusEffects(unit) {
@@ -90,10 +105,10 @@ function statusEntries(effects = []) {
     .map((e) => ({ name: getSkillEffectDisplayTitle(e.effectKey), detail: statusDetail(e) }));
 }
 
-function statusDetail({ poison, heal }) {
+function statusDetail({ poison, heal, form, mpShield }) {
   if (poison > 0) return `${poison} dmg/turn`;
   if (heal > 0) return `${heal} HP/turn`;
-  return '';
+  return [form && CLASSES[form].name, mpShield && 'MP as HP'].filter(Boolean).join(', ');
 }
 
 /** Plain serializable snapshot for the UI store (no functions/meshes). */

@@ -8,9 +8,8 @@ import { createSettings, DEFAULT_SETTINGS, MAX_UNITS_PER_ARMY, SHORT_MAP, turnLi
 import { GameState } from './sim/state.js';
 import { GameController } from './sim/commands.js';
 import { createWorld } from './world/worldgen.js';
-import { worldFromMap, unitsFromMap } from './world/map-format.js';
-import { TileType } from './world/tile-types.js';
-import { createUnit } from './sim/unit.js';
+import { worldFromMap } from './world/map-format.js';
+import { addMapUnits } from './sim/map-units.js';
 import { startDraft } from './sim/draft.js';
 
 import { createRenderer } from './render/index.js';
@@ -28,9 +27,11 @@ import { NetPlay } from './net/netplay.js';
 
 import { SoundBoard } from './audio/sound-board.js';
 import { bindSounds } from './audio/bind-sounds.js';
+import { MusicPlayer } from './audio/music-player.js';
+import { Ambience } from './audio/ambience.js';
 import { KeyboardController } from './input/keyboard-controller.js';
 import { threatenedTiles } from './sim/threat.js';
-import { savePreferences } from './ui/preferences.js';
+import { DEFAULTS, savePreferences } from './ui/preferences.js';
 import { describeTile } from './ui/describe-tile.js';
 import { DraftAI } from './ai/draft-ai.js';
 import { DEFAULT_AI_DIFFICULTY } from './data/ai-config.js';
@@ -44,7 +45,6 @@ import { getUnlockedStageIndex, saveStoryDifficulty } from './data/story-progres
 
 const SKIP_SPEED = 14; // playback speed while fast-forwarding CPU turns
 const BATTLE_START_MS = 1600;
-const BLOCKED_TILES = new Set([TileType.TREE, TileType.WATER, TileType.ROCK]);
 
 function main() {
   if (frameGame()) return; // the game itself starts inside the frame
@@ -91,6 +91,14 @@ function main() {
   bindStore(state, bus, rally);
   const sounds = new SoundBoard(preferences().volume);
   bindSounds(bus, state, sounds);
+  const music = new MusicPlayer();
+  const ambience = new Ambience((name) => sounds.play(name));
+  effect(() => {
+    const { screen, gameOver } = uiState.value;
+    music.setScene(gameOver ? null : screen === 'game' ? 'battle' : 'menu'); // the fanfare plays alone
+    music.setVolume(preferences().musicVolume);
+    ambience.setActive(screen === 'game' && !gameOver);
+  });
 
   // --- Game speed: 1x or 2x, fast-forward through CPU turns, frozen by the menu ---
   const gameSpeed = () => {
@@ -236,28 +244,6 @@ function main() {
     startDraft(controller.ctx);
   }
 
-  function placeMapUnits(map) {
-    const world = state.world;
-    const placements = unitsFromMap(map);
-    for (const p of placements) {
-      if (BLOCKED_TILES.has(world.type[p.y][p.x])) continue;
-      if (state.getUnitAtTile(p.x, p.y)) continue;
-      const unit = createUnit({
-        id: state.ids.next(),
-        player: p.player,
-        classKey: p.class,
-        x: p.x,
-        y: p.y,
-        level: p.level,
-        tag: p.tag || null,
-      });
-      if (p.facing) unit.facing = { dx: p.facing.dx, dy: p.facing.dy };
-      state.addUnit(unit);
-      renderer.units.addUnit(unit);
-    }
-    renderer.units.updateBorders();
-  }
-
   function startStage(stageId) {
     const stage = getStageById(stageId);
     if (!stage) return;
@@ -295,7 +281,8 @@ function main() {
     state.world = worldFromMap(stage.map);
     renderer.view.setWorld(state.world);
     bus.emit('worldRebuilt', {});
-    placeMapUnits(stage.map);
+    addMapUnits(state, stage.map).forEach((unit) => renderer.units.addUnit(unit));
+    renderer.units.updateBorders();
     input.clearSelection();
 
     const classPool = resolveClassPool(stage.classPool);
@@ -356,7 +343,7 @@ function main() {
     const blob = new Blob([JSON.stringify(map, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const safe = String(map.name || 'map').replace(/[^\w\-]+/g, '_').slice(0, 40);
+    const safe = String(map.name || 'map').replace(/[^\w-]+/g, '_').slice(0, 40);
     a.href = url;
     a.download = `${safe || 'map'}.json`;
     a.click();
@@ -376,7 +363,7 @@ function main() {
   let onlineGuestName = 'Player 2';
 
   function teardownNet() {
-    if (net && net.transport) { try { net.transport.close(); } catch (_) {} }
+    net?.transport.close();
     net = null;
     outboundDispatch = (intent) => controller.dispatch(intent);
   }
@@ -395,8 +382,12 @@ function main() {
     startOnlineMatch(localPlayerNumber, names);
   }
 
+  /** The connection is gone: say so on the connect screen, or end the match that was going on. */
   function onOnlineClosed() {
-    if (uiState.value.online) patchUi({ online: { ...uiState.value.online, error: 'Connection lost.' } });
+    const { online, screen, gameOver } = uiState.value;
+    if (online?.view === 'lost') return;
+    if (online) patchUi({ online: { ...online, waiting: false, error: 'Connection lost.' } });
+    else if (screen === 'game' && !gameOver) patchUi({ online: { view: 'lost', error: '' } });
   }
 
   actions.onlineStart = (cfg) => {
@@ -524,6 +515,7 @@ function main() {
   actions.followUnit = (unitId, el) => renderer.tags.follow(unitId, el);
   actions.previewDamage = (unitId, hpAfter) => renderer.tags.preview(unitId, hpAfter);
   actions.setPreference = (key, value) => patchUi({ preferences: savePreferences({ ...preferences(), [key]: value }) });
+  actions.toggleMusic = () => actions.setPreference('musicVolume', preferences().musicVolume > 0 ? 0 : DEFAULTS.musicVolume);
   actions.cycleSpeed = () => actions.setPreference('speed', preferences().speed === 2 ? 1 : 2);
   actions.skipTurn = () => patchUi({ skipping: true });
   actions.playSound = (name) => sounds.play(name);

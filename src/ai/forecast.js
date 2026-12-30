@@ -1,11 +1,12 @@
 // What would an action do? Skills are dry-run through the real effect handlers on
 // copies of the units, so estimates always follow the game's own rules and balance.
 
+import { basicDamage } from '../sim/combat.js';
 import { getEffectHandler } from '../sim/effects/index.js';
 import { getEffectiveStat } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
 import { addBuff, addDebuff, strikesTwice } from '../sim/temp-effects.js';
-import { estimateBasicDamage, estimateHitChance } from './helpers.js';
+import { estimateHitChance } from './helpers.js';
 
 /** Rough HP value of one point of a stat over one round of fighting. */
 const STAT_WORTH = { str: 0.45, dex: 0.35, vit: 0.3, luk: 0.25, agi: 0.2, int: 0.1 };
@@ -19,10 +20,12 @@ const STATS = Object.keys(STAT_WORTH);
 /**
  * @typedef {object} Forecast
  * @property {number} damage   HP the target loses if hit, before flanking
- * @property {number} chance   how likely the damage is to land
+ * @property {number} chance   how likely the damage is to land, before flanking
+ * @property {boolean} dodgeable whether it can miss; spells never do
  * @property {number} heal     HP restored to the target
  * @property {number} selfHeal HP restored to the acting unit
  * @property {number} selfCost HP the acting unit pays
+ * @property {number} push     tiles the target is knocked back; what it hits depends on where the unit stands
  * @property {number} status   HP value of every buff, debuff and stolen stat
  * @property {Array}  effects  temporary effects it leaves: { on: unit, kind: 'buff'|'debuff', stats }
  */
@@ -30,16 +33,17 @@ const STATS = Object.keys(STAT_WORTH);
 export function forecastAttack(unit, target) {
   const strikes = strikesTwice(unit) ? 2 : 1;
   return {
-    damage: estimateBasicDamage(unit, target) * strikes,
+    damage: basicDamage(unit, target) * strikes,
     chance: estimateHitChance(unit, target),
-    heal: 0, selfHeal: 0, selfCost: 0, status: 0, effects: [],
+    dodgeable: true,
+    heal: 0, selfHeal: 0, selfCost: 0, push: 0, status: 0, effects: [],
   };
 }
 
 /** @param {number} rounds how many more rounds the match can last */
 export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS) {
   const handler = getEffectHandler(skill.effectKey);
-  const out = { damage: 0, chance: 1, heal: 0, selfHeal: 0, selfCost: 0, status: 0, effects: [] };
+  const out = { damage: 0, chance: 1, dodgeable: false, heal: 0, selfHeal: 0, selfCost: 0, push: 0, status: 0, effects: [] };
   if (!handler) return out;
   const u = { ...unit, mp: unit.mp - (skill.cost || 0) };
   const t = target === unit || !target ? u : { ...target };
@@ -49,18 +53,19 @@ export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS) {
     out.effects.push({ on: on === u ? unit : target, kind, stats });
   };
   handler({
-    u, t,
+    u, t, effectKey,
     state: { units: [] },
     getEff: getEffectiveStat,
     statText() {},
     buff: leave('buff', addBuff),
     debuff: leave('debuff', addDebuff),
+    knockback(_u, _t, tiles) { out.push = tiles; },
     damage(victim, amount, opts = {}) {
       if (opts.heal) out[victim === u ? 'selfHeal' : 'heal'] += Math.min(amount, victim.maxHp - victim.hp);
       else if (victim === u) out.selfCost += amount;
       else {
         out.damage += amount;
-        if (!opts.spell) out.chance = estimateHitChance(unit, target);
+        if (!opts.spell) { out.dodgeable = true; out.chance = estimateHitChance(unit, target); }
       }
       return true;
     },

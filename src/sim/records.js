@@ -12,34 +12,15 @@ export const CLASS_RECORD = CLASS_KEYS.reduce((acc, k) => {
 /** Zero all class stats (start of a watch-mode series). */
 export function resetClassRecord() {
   for (const k of CLASS_KEYS) {
-    const r = CLASS_RECORD[k];
-    if (!r) continue;
-    r.battles = 0;
-    r.kills = 0;
-    r.deaths = 0;
-    r.wins = 0;
-    r.losses = 0;
+    Object.assign(CLASS_RECORD[k], { battles: 0, kills: 0, deaths: 0, wins: 0, losses: 0 });
   }
 }
 
-function resolveKillCreditingUnit(killerUnit, unitsList) {
-  if (!killerUnit || killerUnit.summonedBy == null || !Array.isArray(unitsList)) return killerUnit;
-  const summoner = unitsList.find((u) => u.id === killerUnit.summonedBy);
-  return summoner != null ? summoner : killerUnit;
-}
-
-export function recordClassKill(killerUnit, victimUnit, unitsList) {
+export function recordClassKill(killer, victim) {
   if (!DEV_MODE) return;
-  const creditUnit = resolveKillCreditingUnit(killerUnit, unitsList);
-  const killerClass = creditUnit?.class;
-  if (CLASS_KEYS.includes(killerClass) && CLASS_RECORD[killerClass]) {
-    CLASS_RECORD[killerClass].kills++;
-  }
-  if (victimUnit?.summonedBy != null) return;
-  const victimClass = victimUnit?.class;
-  if (CLASS_KEYS.includes(victimClass) && CLASS_RECORD[victimClass]) {
-    CLASS_RECORD[victimClass].deaths++;
-  }
+  const killerClass = (killer?.trueForm ?? killer)?.class;
+  if (CLASS_RECORD[killerClass]) CLASS_RECORD[killerClass].kills++;
+  if (CLASS_RECORD[victim?.class]) CLASS_RECORD[victim.class].deaths++;
 }
 
 export function recordGameOver(unitsList, winningPlayer) {

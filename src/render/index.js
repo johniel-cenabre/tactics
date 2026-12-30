@@ -10,6 +10,8 @@ import { UnitTags } from './unit-tags.js';
 import { PowerupRenderer } from './powerups.js';
 import { FloatingText } from './floating-text.js';
 import { Effects } from './effects.js';
+import { AmbientLife } from './ambient-life.js';
+import { Daylight } from './daylight.js';
 
 export function createRenderer(container, state, bus) {
   const view = new SceneView(container, state.world);
@@ -22,6 +24,8 @@ export function createRenderer(container, state, bus) {
   const tags = new UnitTags(view, units, state, bus);
   const powerups = new PowerupRenderer(view, bus, effects);
   const floatingText = new FloatingText(view);
+  new AmbientLife(view);
+  new Daylight(view, state, bus);
 
   bus.on('floatingText', ({ gx, gy, text, kind }) => {
     const isMiss = kind === 'miss';
@@ -35,6 +39,7 @@ export function createRenderer(container, state, bus) {
   });
 
   view.start();
+  effects.ready.then(() => view.warmUp());
 
   return { view, tween, units, highlights, tags, powerups, floatingText, animator: units };
 }

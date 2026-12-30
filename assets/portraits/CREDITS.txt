@@ -1,0 +1,14 @@
+# Portrait credits
+
+These portraits were made for this game. Each starts from the hero's own sprite in
+`assets/sprites/heroes/` and was painted with the image model LCM Dreamshaper v7 (MIT
+license, https://huggingface.co/SimianLuo/LCM_Dreamshaper_v7). No other artwork was used
+as a source picture.
+
+They were then retouched toward a modern anime look: cleaned up with Real-ESRGAN's anime
+model (BSD 3-Clause, https://github.com/xinntao/Real-ESRGAN), with softer shading and
+larger eyes added in code for this game.
+
+The sprites come from the Liberated Pixel Cup artists (see `../sprites/CREDITS.txt`), so
+the portraits are shared under the same license, **CC BY-SA 4.0**
+(https://creativecommons.org/licenses/by-sa/4.0/). Keep both credit files with the game.

@@ -126,6 +126,8 @@ class ModeSelect extends SignalWatcher(LitElement) {
         </div>
         <footer>
           <button type="button" class="link-btn" @click=${() => actions.openEditor()}>Open the map maker</button>
+          <button type="button" class="link-btn" @click=${() => actions.toggleMusic()}>
+            Turn music ${uiState.value.preferences.musicVolume > 0 ? 'off' : 'on'}</button>
           <a href=${assetUrl('sprites/CREDITS.txt')} target="_blank" rel="noopener">Sprite art by the Liberated Pixel Cup artists</a>
         </footer>
       </main>`;

@@ -42,9 +42,30 @@ export function strikesTwice(unit) {
   return !!unit.tempBuffs?.some((e) => e.doubleAttack);
 }
 
-/** Id of the enemy that suffers whatever this unit suffers, if any. */
-export function vodooVictimId(unit) {
-  return unit.tempBuffs?.find((e) => e.vodoo != null)?.vodoo ?? null;
+/** Living enemies under this unit's Vodoo: they share every hit it takes. */
+export function vodooTargets(units, unit) {
+  return units.filter((u) => u.hp > 0 && u.player !== unit.player && u.tempDebuffs?.some((e) => e.vodoo === unit.id));
+}
+
+/** Split a hit evenly between a unit and `count` others. What does not divide stays with the unit. */
+export function shareHit(amount, count) {
+  const each = Math.floor(amount / (count + 1));
+  return { own: amount - each * count, each };
+}
+
+/** Share of a blow on one unit under Vodoo that the others under it feel. */
+const VODOO_LINK = 0.4;
+
+/** The others under the same Vodoo as this unit: they feel every blow it takes. */
+export function vodooLinked(units, unit) {
+  const casters = (unit.tempDebuffs ?? []).map((e) => e.vodoo).filter(Boolean);
+  if (!casters.length) return [];
+  return units.filter((u) => u.id !== unit.id && u.hp > 0 && u.tempDebuffs?.some((e) => casters.includes(e.vodoo)));
+}
+
+/** What each linked unit suffers when one of them takes this much: at least 1. */
+export function linkedHit(amount) {
+  return amount > 0 ? Math.max(1, Math.floor(amount * VODOO_LINK)) : 0;
 }
 
 function renew(unit, effects = [], effect, sign) {

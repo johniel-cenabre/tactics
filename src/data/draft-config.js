@@ -1,6 +1,7 @@
 // Draft configuration and AI draft preferences (pure data + a couple of helpers).
 
 import { CLASS_KEYS } from './classes.js';
+import { CLASS_WIN_RATES } from './class-win-rates.js';
 
 export const AI_DRAFT_PREFERENCE_OPTIONS = [
   { value: 'auto', label: 'Match difficulty' },
@@ -15,16 +16,31 @@ export const AI_DRAFT_PREFERENCE_OPTIONS = [
   { value: 'custom', label: 'Custom order' },
 ];
 
+/** Strongest first, by the latest balancing run. A new hero counts as average until measured. */
+export function byWinRate(classKeys) {
+  const rate = (k) => CLASS_WIN_RATES[k] ?? 0.5;
+  return [...classKeys].sort((a, b) => rate(b) - rate(a));
+}
+
 /** When preference is 'custom', AI picks first available from this order. */
-export const AI_DRAFT_CUSTOM_ORDER = [...CLASS_KEYS];
+export const AI_DRAFT_CUSTOM_ORDER = byWinRate(CLASS_KEYS);
+
+/** What the style preferences look for in a hero: this stat first, then the other. */
+export const DRAFT_STYLE_STATS = {
+  tanky: ['hp', 'vit'],
+  aggressive: ['str', 'agi'],
+  scout: ['agi', 'dex'],
+  ranged: ['range', 'dex'],
+  caster: ['int', 'mp'],
+};
 
 /** Role buckets for balanced draft: each class appears in at most one. */
 export const BALANCED_ROLES = {
-  tank: ['knight', 'berserker', 'werewolf', 'ghoul', 'barbarian'],
+  tank: ['knight', 'berserker', 'werewolf', 'ghoul', 'barbarian', 'shaman'],
   melee: ['samurai', 'assassin', 'ninja', 'bandit', 'lancer'],
   support: ['paladin', 'monk', 'blacksmith', 'exorcist', 'oracle'],
   ranged: ['ranger', 'amazon', 'hunter', 'alchemist', 'cannibal'],
-  caster: ['mage', 'witch', 'vampire', 'necromancer', 'shaman'],
+  caster: ['mage', 'witch', 'vampire', 'necromancer'],
 };
 
 export const BALANCED_RATIOS = { tank: 2, melee: 2, support: 1, ranged: 1, caster: 1 };

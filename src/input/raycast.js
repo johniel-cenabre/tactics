@@ -1,4 +1,4 @@
-// Pointer -> tile raycasting helpers shared by the input controller.
+// Pointer -> tile raycasting helpers.
 
 import * as THREE from 'three';
 import { BASE_HEIGHT } from '../config.js';

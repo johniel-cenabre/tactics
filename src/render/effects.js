@@ -10,6 +10,7 @@ import { linear, easeOutQuad } from '../core/tween.js';
 import { loadSpriteTexture } from './sprites/assets.js';
 import { BILLBOARD } from './sprites/shader-chunks.js';
 import { createSpriteQuad } from './sprites/quad.js';
+import { Dust } from './dust.js';
 import { lerp } from './motion.js';
 
 const SLOTS = 160;
@@ -75,7 +76,7 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-const GLOWING = new Set(['slash', 'claw', 'hit', 'stab', 'ripple', 'sigil', 'orb', 'twinkle', 'plus', 'puff', 'pillar', 'bubble', 'cursor', 'chevron']);
+const GLOWING = new Set(['slash', 'claw', 'hit', 'stab', 'ripple', 'sigil', 'orb', 'twinkle', 'plus', 'pillar', 'bubble', 'cursor', 'chevron']);
 
 export class Effects {
   constructor(sceneView, tween) {
@@ -85,6 +86,7 @@ export class Effects {
     this._color = new THREE.Color();
     /** How strongly light shows right now; UnitRenderer turns it up for spells. */
     this.shine = LIGHT_STRENGTH;
+    this._dust = new Dust(sceneView);
 
     const quad = createSpriteQuad();
     const geo = new THREE.InstancedBufferGeometry();
@@ -119,7 +121,8 @@ export class Effects {
     this.mesh.renderOrder = 10;
     this.mesh.raycast = () => {};
     sceneView.scene.add(this.mesh);
-    loadSpriteTexture('fx.webp')
+    /** Settles once the art is in, or has failed to load. */
+    this.ready = loadSpriteTexture('fx.webp')
       .then((tex) => { material.uniforms.uMap.value = tex; this._ready = true; this._refresh(); })
       .catch((err) => console.error('[effects] art failed to load', err));
   }
@@ -166,7 +169,7 @@ export class Effects {
 
   /** Play a sprite for a while; `at(t)` returns { x, y, z, ...set options } per frame. */
   play(name, duration, at, { color, delay = 0 } = {}) {
-    const strength = GLOWING.has(name) && name !== 'puff' ? this.shine : 1; // dust is no light
+    const strength = GLOWING.has(name) ? this.shine : 1;
     const start = () => {
       const s = this.sprite(name, { color });
       if (!s) return;
@@ -251,10 +254,9 @@ export class Effects {
     }
   }
 
-  dust(pos, scale = 1) {
-    for (const side of [-1, 1]) {
-      this.play('puff', 340, (t) => ({ x: pos.x + side * (0.12 + t * 0.2), y: pos.y, z: pos.z, up: 0.1 + t * 0.12, scale: 0.6 * scale, alpha: 0.7 }), { color: 0xd9c8a4 });
-    }
+  /** Dust off the ground, all around or thrown along (dx, dz); size 1 = a fighter landing. */
+  dust(pos, size = 1, { count = 4, dx = 0, dz = 0 } = {}) {
+    this._dust.kick(pos, { size, count, dx, dz, pace: this.tween.timeScale });
   }
 
   /** Magic circle under a caster. */

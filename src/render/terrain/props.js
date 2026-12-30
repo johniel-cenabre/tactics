@@ -9,10 +9,12 @@ import { BILLBOARD, CAST_SHADOW, FOG_VERTEX, FOG_FRAGMENT } from '../sprites/sha
 import { createSpriteQuad, SHADOW_STATE } from '../sprites/quad.js';
 import { sharedUniforms, MAX_FOCUS } from '../sprites/shared-uniforms.js';
 import { tileHash, patchNoise } from './ground-painter.js';
+import { WEATHER } from './weather.js';
 import { tileSurfaceY } from './ground-mesh.js';
 
 const UNIT_PER_PX = TILE_SIZE / TILE_PX;
 const RENDER_ORDER_SHADOW = 1;
+const BEND_ROWS = 2; // enough for a trunk that stands while the canopy leans
 
 const pick = (list, r) => list[Math.floor(r * list.length) % list.length];
 
@@ -54,16 +56,29 @@ const INSTANCE = /* glsl */ `
   attribute vec3 aAnchor;
   attribute vec4 aRect;  // atlas pixels: x, y, w, h
   attribute vec4 aLook;  // size scale (negative = mirrored), sway, phase, shade
-  uniform float uTime;
+  uniform vec4 uBlast;
   varying vec2 vPx;
+  ${WEATHER}
   ${FOG_VERTEX}
 
-  // Quad corner in world units; the canopy leans further than the trunk.
+  /** How far the top leans to the right of the screen: with the wind, and away from a blast. */
+  float lean() {
+    vec2 right = vec2(viewMatrix[0][0], viewMatrix[2][0]);
+    float gust = gustAt(aAnchor.xz);
+    float flutter = sin(uTime * 1.3 + aLook.z) + 0.5 * sin(uTime * 2.9 + aLook.z * 1.7);
+    float bend = flutter * (0.012 + 0.026 * gust) + 0.09 * gust * dot(WIND, right);
+    vec2 away = aAnchor.xz - uBlast.xy;
+    float dist = length(away);
+    float swing = max(uBlast.z - dist * 0.09, 0.0); // farther trees are reached later
+    float push = uBlast.w * exp(-dist * 0.4 - swing * 3.4) * sin(swing * 11.0);
+    return bend + 0.75 * push * dot(away / max(dist, 0.01), right);
+  }
+
+  // Quad corner in world units; the foot stays put and the canopy bends.
   vec2 propLocal() {
     float s = abs(aLook.x) * ${UNIT_PER_PX.toFixed(6)};
     vec2 local = vec2(position.x * aRect.z, position.y * aRect.w) * s;
-    float gust = sin(uTime * 1.3 + aLook.z) + 0.5 * sin(uTime * 2.9 + aLook.z * 1.7);
-    local.x += gust * aLook.y * 0.028 * position.y * position.y;
+    if (aLook.y > 0.0 && position.y > 0.0) local.x += lean() * aLook.y * position.y * position.y;
     vPx = aRect.xy + vec2(aLook.x < 0.0 ? 0.5 - position.x : position.x + 0.5, 1.0 - position.y) * aRect.zw;
     return local;
   }
@@ -74,10 +89,11 @@ const VERTEX = /* glsl */ `
   ${BILLBOARD}
   uniform vec4 uFocus[${MAX_FOCUS}];
   uniform float uAspect;
-  varying float vShade;
+  uniform vec3 uDaylight;
+  varying vec3 vLight;
   varying vec3 vVeil; // offset from the hidden unit in hole radii, z = 1 when hiding one
   void main() {
-    vShade = aLook.w;
+    vLight = aLook.w * cloudAt(aAnchor.xz) * uDaylight;
     gl_Position = billboard(aAnchor, propLocal());
     float depth = -(viewMatrix * vec4(aAnchor, 1.0)).z;
     vFogDepth = depth;
@@ -89,7 +105,8 @@ const VERTEX = /* glsl */ `
     float nearest = 1e9;
     for (int i = 0; i < ${MAX_FOCUS}; i++) {
       vec4 unit = uFocus[i];
-      if (unit.w <= 0.0 || depth > unit.z - 0.25) continue;
+      if (unit.w <= 0.0) break; // the units come first, the rest is empty
+      if (depth > unit.z - 0.25) continue;
       float d = length((middle - unit.xy) * square);
       if (d < nearest) {
         nearest = d;
@@ -102,7 +119,7 @@ const VERTEX = /* glsl */ `
 const FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   varying vec2 vPx;
-  varying float vShade;
+  varying vec3 vLight;
   varying vec3 vVeil;
   ${FOG_FRAGMENT}
   void main() {
@@ -114,7 +131,7 @@ const FRAGMENT = /* glsl */ `
       float dither = (cell.x + cell.y * 2.0 + 0.5) * 0.25;
       if (hole * 0.8 > dither) discard;
     }
-    gl_FragColor = vec4(applyFog(c.rgb / c.a * vShade), 1.0);
+    gl_FragColor = vec4(applyFog(c.rgb / c.a * vLight), 1.0);
   }
 `;
 
@@ -159,7 +176,7 @@ export function buildProps(world, texture) {
   const count = anchors.length / 3;
   if (!count) return group;
 
-  const quad = createSpriteQuad();
+  const quad = createSpriteQuad(BEND_ROWS);
   const geo = new THREE.InstancedBufferGeometry();
   geo.instanceCount = count;
   geo.setIndex(quad.index);
@@ -168,17 +185,17 @@ export function buildProps(world, texture) {
   geo.setAttribute('aRect', new THREE.InstancedBufferAttribute(new Float32Array(rects), 4));
   geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(new Float32Array(looks), 4));
 
-  const { uTime, uFogColor, uFogRange, uFocus, uAspect } = sharedUniforms;
+  const { uTime, uBlast, uDaylight, uFogColor, uFogRange, uFocus, uAspect } = sharedUniforms;
   const map = { value: texture };
   const body = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    uniforms: { uMap: map, uTime, uFogColor, uFogRange, uFocus, uAspect },
+    uniforms: { uMap: map, uTime, uBlast, uDaylight, uFogColor, uFogRange, uFocus, uAspect },
   }));
   const shadow = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     vertexShader: SHADOW_VERTEX,
     fragmentShader: SHADOW_FRAGMENT,
-    uniforms: { uMap: map, uTime },
+    uniforms: { uMap: map, uTime, uBlast },
     side: THREE.DoubleSide,
     ...SHADOW_STATE,
   }));

@@ -1,11 +1,14 @@
 // How good is it to end the turn on a tile? One score covers every situation:
 // danger from each enemy, leveling up, holding the center as time runs out, staying
-// in the fight, powerups, supporting allies and stage objectives.
+// in the fight, powerups, supporting allies, keeping formation and stage objectives.
 
 import { AI_WEIGHTS as W } from '../data/ai-config.js';
 import { hasLineOfSight, getReachable, isWalkable } from '../world/grid.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 import { strongestHit, usableSkills } from './forecast.js';
+import { strayingOf } from './formation.js';
+import { endurance } from '../sim/mp-shield.js';
+import { vodooTargets } from '../sim/temp-effects.js';
 import { moveTiles } from '../sim/unit.js';
 import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft } from './helpers.js';
 
@@ -76,14 +79,16 @@ export class PositionScorer {
     this.allies = livingAllies(state, unit);
     this.moves = Math.max(1, moveTiles(unit));
     this.threats = this.enemies.map((e) => threatOf(state, e, unit));
+    const sharing = vodooTargets(state.units, unit).length;
     // Alone in front, every enemy in reach picks this unit; in company they must choose.
     for (const t of this.threats) {
       const others = this.allies.filter((a) => t.strikes(a.x, a.y)).length;
-      t.expected = t.damage / (1 + W.crowd * others);
+      t.expected = t.damage / (1 + W.crowd * others) / (1 + sharing);
     }
     const skills = usableSkills(state, unit);
     this.reach = Math.max(unit.range ?? 1, ...skills.filter((s) => s.target === 'enemy').map((s) => s.range));
     this.supportRange = Math.max(0, ...skills.filter((s) => s.target === 'ally').map((s) => s.range));
+    this.straying = strayingOf(unit, this.allies, this.enemies);
     this.growth = this._growthField();
     this.center = this._centerField();
     this._tiles = new Map();
@@ -101,6 +106,7 @@ export class PositionScorer {
   _centerField() {
     const { state, aims } = this;
     const tiles = aims.holdCenter ? getCenterTiles(state.world) : [];
+    this.urgency = 0;
     if (!tiles.length) return null;
     const roundsLeft = turnsLeft(state) / Math.max(1, state.getLivingUnits().length);
     this.urgency = Math.min(1, Math.max(0.08, (3.5 - roundsLeft) / 2));
@@ -121,7 +127,7 @@ export class PositionScorer {
       expected += t.expected;
       attackers++;
     }
-    const hp = Math.max(1, this.unit.hp + healed);
+    const hp = Math.max(1, endurance(this.unit) + healed);
     const risk = Math.min(1, Math.max(0, (expected / hp - 0.6) / 0.8));
     const outnumbered = Math.max(0, attackers - 1 - entry.backers);
     const cost = Math.min(expected, hp) * W.threat + risk * W.death + outnumbered * W.outnumbered;
@@ -167,6 +173,7 @@ export class PositionScorer {
       const nearest = Math.min(...this.allies.map((a) => manhattan(tile.gx, tile.gy, a.x, a.y)));
       v -= W.company * Math.max(0, nearest - this.supportRange);
     }
+    v -= W.formation * (1 - this.urgency) * this.straying(tile); // at the end the center comes first
     return v;
   }
 }

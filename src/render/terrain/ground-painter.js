@@ -34,7 +34,8 @@ export function patchNoise(x, y, scale, salt) {
   return top * (1 - ty) + bottom * ty;
 }
 
-function materialAt(world, x, y) {
+/** What the ground of a tile is made of. */
+export function materialAt(world, x, y) {
   const t = world.type[y][x];
   if (t === TileType.WATER) return 'water';
   if (STONE[t]) return STONE[t];

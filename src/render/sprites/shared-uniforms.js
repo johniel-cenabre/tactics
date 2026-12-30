@@ -13,4 +13,9 @@ export const sharedUniforms = {
   /** Units the scenery must not hide: xy = NDC position, z = view depth, w = NDC radius (0 = off). */
   uFocus: { value: Array.from({ length: MAX_FOCUS }, () => new THREE.Vector4()) },
   uAspect: { value: 1 },
+  /** The last shock wave: where it went off (x, z), its age in seconds and its strength. */
+  uBlast: { value: new THREE.Vector4() },
+  /** Color of the light on the land, and the gentler one on the units (see daylight.js). */
+  uDaylight: { value: new THREE.Vector3(1, 1, 1) },
+  uUnitLight: { value: new THREE.Vector3(1, 1, 1) },
 };

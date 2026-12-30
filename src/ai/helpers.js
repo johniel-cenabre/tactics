@@ -2,35 +2,28 @@
 // tile scoring. Pure functions over GameState so they are testable headlessly.
 
 import {
-  getReachable, getPath, getPathToNearestOfTargets,
+  getReachable, getPathToNearestOfTargets,
   hasLineOfSight, isWalkable,
 } from '../world/grid.js';
 import { getEffectiveStat, facingToward, moveTiles } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
-import { directionalMultiplier, evasion } from '../sim/combat.js';
-import { strikesTwice } from '../sim/temp-effects.js';
+import { basicDamage, directionalMultiplier, evasion } from '../sim/combat.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
 
 export const LOW_HP_THRESHOLD = 0.25;
 export const CRITICAL_HP_RATIO = 0.03;
 export const HEAL_HP_RATIO_THRESHOLD = 0.5;
-export const LOW_HP_ENEMY_THRESHOLD = 0.35;
 // A basic attack is only counted on for securing a kill when it lands this often.
 export const RELIABLE_HIT_CHANCE = 0.8;
 
-export const DAMAGE_KEYS = new Set([
-  'arcaneBolt', 'feast', 'pierce', 'snipe', 'berserk', 'drain', 'shuriken', 'chokuto',
-  'bite', 'execute', 'judgement', 'exorcise', 'ambush', 'powerShot', 'concoct',
-  'bloodSuck', 'gnaw', 'malediction',
-]);
 export const HEAL_KEYS = new Set(['chakra', 'sacrifice']);
 export const BUFF_KEYS = new Set([
   'brave', 'focus', 'bloodlust', 'iaido', 'howl', 'mantra', 'sanctuary', 'windWalk',
-  'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'vodoo',
+  'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'spiritForm',
 ]);
-export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'skewer']);
+export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'vodoo', 'hex']);
 export const PERMANENT_DEBUFF_KEYS = new Set([
-  'dominate', 'manaDrain', 'weaken', 'cripple', 'hex', 'blind', 'raid',
+  'dominate', 'manaDrain', 'weaken', 'cripple', 'blind', 'raid',
 ]);
 export const SUMMON_KEYS = new Set(['reanimate']);
 
@@ -42,9 +35,9 @@ export function turnsLeft(state) {
   return state.settings.maxTurns - state.turnCount;
 }
 
-/** Units look after themselves until the match is halfway, and then go all in. */
+/** Units look after themselves for the first third of the match, and then go all in. */
 export function playsSafe(state) {
-  return state.turnCount < state.settings.maxTurns / 2;
+  return state.turnCount < state.settings.maxTurns / 3;
 }
 
 export function hpRatio(unit) {
@@ -104,46 +97,14 @@ export function isRangedUnitForAi(unit, effRange, skipSkills) {
   return unit.level >= 2 && effRange >= 2;
 }
 
-export function estimateBasicDamage(attacker, target) {
-  const raw =
-    getEffectiveStat(attacker, 'str') * 0.7 +
-    getEffectiveStat(attacker, 'dex') * 0.2 +
-    getEffectiveStat(attacker, 'int') * 0.1 -
-    (getEffectiveStat(target, 'vit') * 0.3 + getEffectiveStat(target, 'luk') * 0.2);
-  return Math.max(1, Math.floor(raw));
-}
-
-export function estimateHitChance(attacker, target) {
-  return Math.min(1, getEffectiveStat(attacker, 'dex') / evasion(target));
+/** @param {number} [angle] flanking multiplier: a unit struck from behind is easier to hit too */
+export function estimateHitChance(attacker, target, angle = 1) {
+  return Math.min(1, (getEffectiveStat(attacker, 'dex') * angle) / evasion(target));
 }
 
 /** Flanking damage multiplier for an attacker standing at (gx, gy) hitting target. */
 export function attackMultiplierFrom(gx, gy, target) {
   return directionalMultiplier({ x: gx, y: gy }, target);
-}
-
-/** Optimistic max basic-attack damage (assumes hits; counts double attack + flanking). */
-export function maxBasicAttackDamage(attacker, target) {
-  let dmg = estimateBasicDamage(attacker, target);
-  if (strikesTwice(attacker)) dmg *= 2;
-  return dmg * directionalMultiplier(attacker, target);
-}
-
-export function canKillWithBasicAttack(attacker, target) {
-  return maxBasicAttackDamage(attacker, target) >= target.hp;
-}
-
-/** Expected basic-attack damage, discounted by how often the attack lands. */
-export function estimateExpectedDamage(attacker, target) {
-  return maxBasicAttackDamage(attacker, target) * estimateHitChance(attacker, target);
-}
-
-/** A kill we can count on: lethal on hit AND lands reliably (not an evasive target). */
-export function reliablyKillsWithBasicAttack(attacker, target) {
-  return (
-    canKillWithBasicAttack(attacker, target) &&
-    estimateHitChance(attacker, target) >= RELIABLE_HIT_CHANCE
-  );
 }
 
 export function getEnemiesInRangeFrom(world, gx, gy, enemies, range) {
@@ -157,30 +118,12 @@ export function getEnemiesInRangeFrom(world, gx, gy, enemies, range) {
   return list;
 }
 
-export function buildEnemiesInRangeByTile(world, reachableTiles, enemies, range) {
-  const map = new Map();
-  for (const t of reachableTiles) {
-    const k = t.gy * world.w + t.gx;
-    map.set(k, getEnemiesInRangeFrom(world, t.gx, t.gy, enemies, range));
-  }
-  return map;
-}
-
 /** Could the unit strike an enemy on its next turn, walking from where it stands? */
 export function canReachEnemy(state, unit, options) {
   const enemies = livingEnemies(state, unit);
   const range = effectiveRange(state, unit, options);
   return [{ gx: unit.x, gy: unit.y }, ...getReachableTiles(state, unit)]
     .some((t) => getEnemiesInRangeFrom(state.world, t.gx, t.gy, enemies, range).length > 0);
-}
-
-export function farthestReachableOnPath(path, reachableKeys, world) {
-  if (!path || path.length <= 1) return null;
-  for (let i = path.length - 1; i >= 1; i--) {
-    const p = path[i];
-    if (reachableKeys.has(p.y * world.w + p.x)) return { gx: p.x, gy: p.y };
-  }
-  return null;
 }
 
 export function farthestUnoccupiedOnPath(path, maxSteps, occupied, world) {
@@ -279,22 +222,6 @@ export function enemiesThreateningAllies(state, enemies, allies) {
   return ids;
 }
 
-export function safestReachableTile(tiles, enemies) {
-  if (!tiles.length) return null;
-  if (!enemies.length) return tiles[0];
-  let best = null;
-  let bestMinDist = -1;
-  for (const t of tiles) {
-    let minDist = Infinity;
-    for (const e of enemies) minDist = Math.min(minDist, manhattan(t.gx, t.gy, e.x, e.y));
-    if (minDist > bestMinDist) {
-      bestMinDist = minDist;
-      best = t;
-    }
-  }
-  return best;
-}
-
 export function bestRetreatTowardAlliesTile(tiles, unit, enemies, allies) {
   if (!tiles.length) return null;
   if (!enemies.length) return tiles[0];
@@ -346,18 +273,6 @@ export function powerupTiles(state) {
     tiles.push({ gx: key % state.world.w, gy: (key / state.world.w) | 0 });
   });
   return tiles;
-}
-
-export function isAllyInDanger(state, unit, enemies, allies) {
-  const { world } = state;
-  for (const ally of allies) {
-    for (const en of enemies) {
-      const r = en.range != null ? en.range : 1;
-      const d = manhattan(en.x, en.y, ally.x, ally.y);
-      if (d > 0 && d <= r && hasLineOfSight(world, en.x, en.y, ally.x, ally.y)) return true;
-    }
-  }
-  return false;
 }
 
 export function pathToNearestTarget(state, unit, targets) {
@@ -501,8 +416,8 @@ function bestAttackingTile(state, unit, tiles) {
   let best = null, most = 0;
   for (const tile of tiles) {
     for (const { target } of getEnemiesInRangeFrom(state.world, tile.gx, tile.gy, enemies, unit.range ?? 1)) {
-      const expected = estimateBasicDamage(unit, target) * estimateHitChance(unit, target)
-        * attackMultiplierFrom(tile.gx, tile.gy, target);
+      const angle = attackMultiplierFrom(tile.gx, tile.gy, target);
+      const expected = basicDamage(unit, target) * angle * estimateHitChance(unit, target, angle);
       if (expected > most) { best = tile; most = expected; }
     }
   }
@@ -545,93 +460,36 @@ export function centerAndBaseTiles(state, unit, occupied) {
   };
 }
 
-/** Step toward a tile from which the unit can basic-attack an enemy this turn. */
+/** Walk to a tile from which the unit can basic-attack an enemy this turn. */
 export function attemptMoveWithinAttackRange(state, unit, attackRange, enemies, reachableTiles) {
-  const { world } = state;
-  if (!enemies.length || !reachableTiles.length) return null;
-  const moves = moveTiles(unit);
-  const occupied = new Set();
-  for (const u of state.units) {
-    if (u.hp > 0) occupied.add(state.tileKey(u.x, u.y));
-  }
-  const reachableKeys = new Set(reachableTiles.map((t) => state.tileKey(t.gx, t.gy)));
-
-  function pathToTileInAttackRangeOf(enemy, requireReachable) {
-    let bestPath = null;
-    const r = attackRange;
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        if (Math.abs(dx) + Math.abs(dy) > r) continue;
-        const tx = enemy.x + dx;
-        const ty = enemy.y + dy;
-        if (tx < 0 || tx >= world.w || ty < 0 || ty >= world.h) continue;
-        if (!isWalkable(world, tx, ty)) continue;
-        if (!hasLineOfSight(world, tx, ty, enemy.x, enemy.y)) continue;
-        if (occupied.has(state.tileKey(tx, ty))) continue;
-        const path = getPath(world, unit.x, unit.y, tx, ty, state.units, unit);
-        const steps = path ? path.length - 1 : Infinity;
-        const ok = path && path.length > 1 && (!requireReachable || steps <= moves);
-        if (ok && (!bestPath || path.length < bestPath.length)) bestPath = path;
-      }
-    }
-    return bestPath;
-  }
-
-  const pathable = [];
-  for (const e of enemies) {
-    const path = pathToTileInAttackRangeOf(e, true);
-    if (path) pathable.push({ enemy: e, path });
-  }
-  if (pathable.length) {
-    const weak = pathable.filter((p) => isLowHpUnit(p.enemy));
-    const candidates = weak.length ? weak : pathable;
-    candidates.sort((a, b) => {
-      if (weak.length) return a.enemy.hp - b.enemy.hp || a.path.length - b.path.length;
-      return a.path.length - b.path.length || a.enemy.hp - b.enemy.hp;
+  const options = enemies.map((enemy) => {
+    const tiles = reachableTiles.filter((t) => {
+      const d = manhattan(t.gx, t.gy, enemy.x, enemy.y);
+      return d > 0 && d <= attackRange && hasLineOfSight(state.world, t.gx, t.gy, enemy.x, enemy.y);
     });
-    const targetEnemy = candidates[0].enemy;
+    return { enemy, tiles, walk: Math.min(...tiles.map((t) => t.dist)) };
+  }).filter((o) => o.tiles.length);
+  if (!options.length) return null;
 
-    // Among tiles we can reach this turn that can strike the chosen enemy, prefer
-    // the best attack angle (back > side > front), then the shortest walk.
-    const attackTiles = reachableTiles.filter(
-      (t) => {
-        const d = manhattan(t.gx, t.gy, targetEnemy.x, targetEnemy.y);
-        return d > 0 && d <= attackRange && hasLineOfSight(world, t.gx, t.gy, targetEnemy.x, targetEnemy.y);
-      },
-    );
-    if (attackTiles.length) {
-      attackTiles.sort(
-        (a, b) =>
-          attackMultiplierFrom(b.gx, b.gy, targetEnemy) - attackMultiplierFrom(a.gx, a.gy, targetEnemy) ||
-          (a.dist || 0) - (b.dist || 0),
-      );
-      const best = attackTiles[0];
-      if (best.gx !== unit.x || best.gy !== unit.y) return moveIntent(unit, best.gx, best.gy);
-    }
-
-    const toward = farthestReachableOnPath(candidates[0].path, reachableKeys, world);
-    if (toward && (toward.gx !== unit.x || toward.gy !== unit.y)) {
-      return moveIntent(unit, toward.gx, toward.gy);
-    }
-  }
-  return null;
+  // Go for the weakest enemy if any is nearly down, otherwise for the nearest.
+  const weak = options.filter((o) => isLowHpUnit(o.enemy));
+  const [{ enemy, tiles }] = weak.length
+    ? weak.sort((a, b) => a.enemy.hp - b.enemy.hp || a.walk - b.walk)
+    : options.sort((a, b) => a.walk - b.walk || a.enemy.hp - b.enemy.hp);
+  // Strike from the best angle (back > side > front), after the shortest walk.
+  const angle = (t) => attackMultiplierFrom(t.gx, t.gy, enemy);
+  const [best] = tiles.sort((a, b) => angle(b) - angle(a) || a.dist - b.dist);
+  return moveIntent(unit, best.gx, best.gy);
 }
 
-/** Draft placement: spread units by picking the tile farthest from allies. */
-export function pickSpreadPlacementTile(state, player, tiles) {
-  if (!tiles.length) return null;
+/**
+ * Draft placement: stand next to the rest of the army, starting from the tile closest to
+ * the center. An army that walks out together wins about 57% of 7 vs 7 games against one
+ * that starts spread out; sending slow or sturdy heroes ahead added nothing to that.
+ * @param {{ gx: number, gy: number }[]} tiles free tiles, closest to the center first
+ */
+export function pickPlacementTile(state, player, tiles) {
   const allies = state.units.filter((u) => u.hp > 0 && u.player === player);
-  if (!allies.length) return tiles[0];
-  let best = tiles[0];
-  let bestDist = -1;
-  for (const t of tiles) {
-    let minAlly = Infinity;
-    for (const a of allies) minAlly = Math.min(minAlly, manhattan(t.gx, t.gy, a.x, a.y));
-    if (minAlly > bestDist) {
-      bestDist = minAlly;
-      best = t;
-    }
-  }
-  return best;
+  const distance = (t) => allies.reduce((sum, a) => sum + manhattan(t.gx, t.gy, a.x, a.y), 0);
+  return tiles.reduce((best, t) => (!best || distance(t) < distance(best) ? t : best), null);
 }

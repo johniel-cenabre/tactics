@@ -13,7 +13,7 @@ export class MatchStats {
     });
     bus.on('unitHealed', ({ healer, amount }) => { if (healer) this._of(healer).healing += amount; });
     bus.on('unitDied', ({ unit, killer }) => {
-      if (!unit.summonedBy) this.fallen[unit.player] += 1;
+      this.fallen[unit.player] += 1;
       if (killer && killer.player !== unit.player) this._of(killer).kills += 1;
     });
   }

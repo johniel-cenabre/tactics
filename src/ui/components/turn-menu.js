@@ -2,6 +2,7 @@ import { LitElement, html, nothing } from 'lit';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
+import { describeCost } from '../describe-action.js';
 import { icon } from '../icons.js';
 import { fadeOut, play } from '../motion.js';
 import { classPortrait } from './class-portrait.js';
@@ -69,7 +70,7 @@ class TurnMenu extends SignalWatcher(LitElement) {
 
   _skillNote(sk) {
     if (sk.locked) return `Unlocks at level ${sk.level}`;
-    const cost = sk.hpCost ? `${sk.hpCost} HP` : `${sk.cost} MP`;
+    const cost = describeCost(sk);
     return sk.disabled ? `Needs ${cost}` : cost;
   }
 
@@ -81,6 +82,7 @@ class TurnMenu extends SignalWatcher(LitElement) {
             <span class="skill-name">${sk.name}</span>
             <span class="skill-cost">${sk.locked ? icon('lock') : ''}${this._skillNote(sk)}</span>
             <span class="skill-text">${sk.description}</span>
+            ${sk.deadly && !sk.disabled ? html`<span class="skill-warning">Costs your last HP: this hero will die</span>` : ''}
           </button>`)}
       </div>`;
   }

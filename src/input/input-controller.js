@@ -1,82 +1,41 @@
-// Input controller: translates pointer/touch/wheel into camera moves and, on a
-// click, into game intents dispatched through the command bus. It owns the local
-// interaction state (which unit is selected, whether we're in move / attack / skill /
-// facing targeting, and which target is being previewed) and drives the highlight
-// overlay. It never mutates the sim directly — every action becomes an intent.
+// Input controller: turns taps on the board (see board-gestures.js) into game intents
+// dispatched through the command bus. It owns the local interaction state (which unit is
+// selected, whether we're in move / attack / skill / facing targeting, and which target is
+// being previewed) and drives the highlight overlay. It never mutates the sim directly —
+// every action becomes an intent.
 //
 // Acting on a target takes two beats: the first shows what would happen, the second
 // commits. A mouse previews by hovering, so a single click is enough; touch and
 // keyboard press the same target twice, or use the button on the preview card.
 
-import { pointerToNdc, createTilePicker } from './raycast.js';
+import { BoardGestures, normalizeAngle } from './board-gestures.js';
 import { getReachable, getTilesInManhattanRange, hasLineOfSight } from '../world/grid.js';
-import { moveTiles } from '../sim/unit.js';
+import { facingToward, moveTiles } from '../sim/unit.js';
 import { getAvailableSkills, getSkillTargetTiles, getSkillRangeTiles } from '../sim/skills.js';
 import { cardinalFacingsForUnit, endTurnWithFacing, facingHighlightTiles } from '../ai/helpers.js';
 import { describeAction } from '../ui/describe-action.js';
-import { facingToward } from '../sim/unit.js';
 
-const CLICK_DRAG_THRESHOLD_PX = 5;
-/** Matches camera-controller ROTATE_SENSITIVITY — twist radians → rotate() pixel args. */
-const ROTATE_SENSITIVITY = 0.004;
-
-function normalizeAngle(a) {
-  while (a > Math.PI) a -= 2 * Math.PI;
-  while (a < -Math.PI) a += 2 * Math.PI;
-  return a;
-}
-
+/** The allowed facing closest to the direction of a tile. */
 function snapFacingToward(unit, gx, gy, allowedFacings) {
-  if (!allowedFacings.length) return unit.facing;
-  const direct = facingToward(unit.x, unit.y, gx, gy);
-  if (direct && allowedFacings.some((f) => f.dx === direct.dx && f.dy === direct.dy)) return direct;
-  return snapFacingFromTile(null, unit, gx, gy, allowedFacings);
-}
-
-function snapFacingFromTile(view, unit, gx, gy, allowedFacings) {
-  if (!allowedFacings.length) return unit.facing;
-  let angle;
-  if (view) {
-    const unitPos = view.worldPos(unit.x, unit.y);
-    const clickPos = view.worldPos(gx, gy);
-    const dx = clickPos.x - unitPos.x;
-    const dz = clickPos.z - unitPos.z;
-    angle = dx * dx + dz * dz > 1e-6 ? Math.atan2(dx, dz) : Math.atan2(unit.facing.dx, unit.facing.dy);
-  } else {
-    const dx = gx - unit.x;
-    const dy = gy - unit.y;
-    angle = dx !== 0 || dy !== 0 ? Math.atan2(dx, dy) : Math.atan2(unit.facing.dx, unit.facing.dy);
-  }
-  let best = allowedFacings[0];
-  let bestDiff = Math.abs(normalizeAngle(angle - Math.atan2(best.dx, best.dy)));
-  for (let i = 1; i < allowedFacings.length; i++) {
-    const f = allowedFacings[i];
-    const d = Math.abs(normalizeAngle(angle - Math.atan2(f.dx, f.dy)));
-    if (d < bestDiff) {
-      bestDiff = d;
-      best = f;
-    }
-  }
-  return best;
+  const wanted = facingToward(unit.x, unit.y, gx, gy) ? { dx: gx - unit.x, dy: gy - unit.y } : unit.facing;
+  const angle = Math.atan2(wanted.dx, wanted.dy);
+  const off = (f) => Math.abs(normalizeAngle(angle - Math.atan2(f.dx, f.dy)));
+  return allowedFacings.reduce((best, f) => (off(f) < off(best) ? f : best), allowedFacings[0] ?? unit.facing);
 }
 
 export class InputController {
   /** @param {() => boolean} opts.choosesFacing whether the player sets facing by hand */
   constructor({ view, state, controller, camera, highlights, bus, dispatch, units, rally, choosesFacing = () => false }) {
-    this.view = view;
     this.state = state;
     this.controller = controller;
     // Outbound intent sink: controller.dispatch offline, or the netplay sender
     // online (so local moves are also forwarded to the peer). Swappable by main.
     this.dispatch = dispatch || ((intent) => controller.dispatch(intent));
-    this.camera = camera;
     this.highlights = highlights;
     this.units = units;
     this.rally = rally;
     this.choosesFacing = choosesFacing;
     this.bus = bus;
-    this.container = view.container;
-    this.pickTile = createTilePicker(view);
 
     this.selectedUnitId = null;
     this.mode = 'move'; // 'move' | 'attack' | 'skill' | 'facing' | 'rally'
@@ -91,16 +50,13 @@ export class InputController {
     /** When false, pointer/touch/wheel are ignored (e.g. map editor is active). */
     this.enabled = true;
 
-    this._isPanning = false;
-    this._isRotating = false;
-    this._ctrlOnDown = false;
-    this._prevNdc = null;
-    this._downPixel = { x: 0, y: 0 };
-    this._isTouch = false;
-    this._pinchDist = null;
-    this._pinchAngle = null;
-
-    this._bind();
+    this.gestures = new BoardGestures({
+      view, camera,
+      isActive: () => this.enabled,
+      onTap: ({ gx, gy }) => this.activateTile(gx, gy),
+      onHover: (x, y) => this._hover(x, y),
+      onSteer: (x, y) => this._steerFacing(x, y),
+    });
     this._subscribe();
   }
 
@@ -329,13 +285,12 @@ export class InputController {
     this.bus.emit('selectionChanged', { unit, mode: this.mode, skillIndex: this.skillIndex, targets: this.targets.size });
   }
 
-  _updateFacingFromPointer(clientX, clientY) {
-    const unit = this._activeHumanUnit();
-    if (!unit || this.mode !== 'facing' || !this._allowedFacings.length) return;
-    const ndc = pointerToNdc(this.container, clientX, clientY);
-    const tile = this.pickTile(ndc.x, ndc.y);
-    if (!tile) return;
-    this.turnToward(tile.gx, tile.gy);
+  /** While a facing is being chosen, the unit turns after the pointer and the board stays put. */
+  _steerFacing(clientX, clientY) {
+    if (this.mode !== 'facing') return false;
+    const tile = this._activeHumanUnit() && this._allowedFacings.length ? this.gestures.tileAt(clientX, clientY) : null;
+    if (tile) this.turnToward(tile.gx, tile.gy);
+    return true;
   }
 
   /** Preview facing a tile while choosing the final direction. */
@@ -352,6 +307,12 @@ export class InputController {
   }
 
   // --- pointing at tiles ---
+
+  /** Look up the tile under the mouse at most once per frame. */
+  _hover(clientX, clientY) {
+    cancelAnimationFrame(this._hoverFrame);
+    this._hoverFrame = requestAnimationFrame(() => this.pointAt(this.gestures.tileAt(clientX, clientY)));
+  }
 
   /** The pointer or keyboard cursor is over a tile (null when it left the board). */
   pointAt(tile) {
@@ -451,223 +412,5 @@ export class InputController {
     } finally {
       this.busy = false;
     }
-  }
-
-  // --- DOM wiring ---
-
-  _bind() {
-    const c = this.container;
-    c.style.cursor = 'grab';
-    this._onPointerDown = this._onPointerDown.bind(this);
-    this._onPointerMove = this._onPointerMove.bind(this);
-    this._onPointerUp = this._onPointerUp.bind(this);
-    this._onWheel = this._onWheel.bind(this);
-    this._onTouchStart = this._onTouchStart.bind(this);
-    this._onTouchMove = this._onTouchMove.bind(this);
-    this._onTouchEnd = this._onTouchEnd.bind(this);
-
-    window.addEventListener('pointerdown', this._onPointerDown);
-    window.addEventListener('pointermove', this._onPointerMove);
-    window.addEventListener('pointerup', this._onPointerUp);
-    window.addEventListener('wheel', this._onWheel, { passive: false });
-    // Touch stays on the canvas only. Window-level non-passive touchmove
-    // blocks native scroll on Android Chrome even when preventDefault is skipped.
-    c.addEventListener('touchstart', this._onTouchStart, { passive: false });
-    c.addEventListener('touchmove', this._onTouchMove, { passive: false });
-    c.addEventListener('touchend', this._onTouchEnd, { passive: false });
-    c.addEventListener('touchcancel', this._onTouchEnd, { passive: false });
-  }
-
-  _isUiTarget(target) {
-    const el = target && (target.nodeType === 1 ? target : target.parentElement);
-    // app-root hosts every overlay; include it so scrollable panels
-    // (mode-select, turn-menu skill list, unit-details, etc.) keep native touch scroll.
-    return !!(el && el.closest(
-      'app-root, button, input, select, textarea, a',
-    ));
-  }
-
-  _onPointerDown(e) {
-    if (!this.enabled) return;
-    if (e.pointerType === 'touch') return; // handled by touch events
-    if (this._isUiTarget(e.target)) return;
-    this._downPixel = { x: e.clientX, y: e.clientY };
-    this._isTouch = false;
-    this._ctrlOnDown = e.ctrlKey;
-    this._prevNdc = pointerToNdc(this.container, e.clientX, e.clientY);
-    this.container.style.cursor = 'grabbing';
-  }
-
-  _onPointerMove(e) {
-    if (!this.enabled) return;
-    if (e.pointerType === 'touch') return;
-    if (this.mode === 'facing' && !this._isPanning && !this._isRotating) {
-      this._updateFacingFromPointer(e.clientX, e.clientY);
-      return;
-    }
-    if (this._prevNdc) this._drag(e.clientX, e.clientY, e.ctrlKey);
-    else this._hover(e);
-  }
-
-  /** Look up the tile under the mouse at most once per frame. */
-  _hover({ clientX, clientY, target }) {
-    if (this._isUiTarget(target)) return;
-    cancelAnimationFrame(this._hoverFrame);
-    this._hoverFrame = requestAnimationFrame(() => {
-      const ndc = pointerToNdc(this.container, clientX, clientY);
-      this.pointAt(this.pickTile(ndc.x, ndc.y));
-    });
-  }
-
-  _drag(clientX, clientY, ctrlKey) {
-    if (this._prevNdc == null) return;
-    const dx = clientX - this._downPixel.x;
-    const dy = clientY - this._downPixel.y;
-    if (!this._isPanning && !this._isRotating && (Math.abs(dx) > CLICK_DRAG_THRESHOLD_PX || Math.abs(dy) > CLICK_DRAG_THRESHOLD_PX)) {
-      if (ctrlKey || this._ctrlOnDown) this._isRotating = true;
-      else this._isPanning = true;
-      this.camera.disableFollow();
-    }
-    if (this._isRotating) {
-      this.camera.rotate(dx, dy);
-      this._downPixel = { x: clientX, y: clientY };
-    } else if (this._isPanning) {
-      const curr = pointerToNdc(this.container, clientX, clientY);
-      this.camera.panFromNdc(this._prevNdc, curr, this._isTouch ? 1 : 1);
-      this._prevNdc = curr;
-    }
-  }
-
-  _onPointerUp(e) {
-    if (!this.enabled) return;
-    if (e.pointerType === 'touch') return;
-    this._endDrag(e.clientX, e.clientY);
-  }
-
-  _endDrag(clientX, clientY) {
-    if (this._prevNdc != null && !this._isPanning && !this._isRotating) {
-      const ndc = pointerToNdc(this.container, clientX, clientY);
-      const tile = this.pickTile(ndc.x, ndc.y);
-      if (tile) this.activateTile(tile.gx, tile.gy);
-    }
-    this._prevNdc = null;
-    this._isPanning = false;
-    this._isRotating = false;
-    this._ctrlOnDown = false;
-    this.container.style.cursor = 'grab';
-  }
-
-  _onWheel(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    e.preventDefault();
-    this.camera.disableFollow();
-    this.camera.zoom(e.deltaY);
-  }
-
-  _touchCoords(e) {
-    if (e.touches && e.touches.length > 0) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
-    if (e.changedTouches && e.changedTouches.length > 0) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
-    return { x: 0, y: 0 };
-  }
-
-  _touchDistance(touches) {
-    if (!touches || touches.length < 2) return 0;
-    return Math.hypot(touches[1].clientX - touches[0].clientX, touches[1].clientY - touches[0].clientY);
-  }
-
-  _touchAngle(touches) {
-    return Math.atan2(
-      touches[1].clientY - touches[0].clientY,
-      touches[1].clientX - touches[0].clientX,
-    );
-  }
-
-  _normalizeAngleDelta(delta) {
-    while (delta > Math.PI) delta -= 2 * Math.PI;
-    while (delta < -Math.PI) delta += 2 * Math.PI;
-    return delta;
-  }
-
-  _beginTwoFingerTouch(touches) {
-    this._pinchDist = this._touchDistance(touches);
-    this._pinchAngle = this._touchAngle(touches);
-    this._prevNdc = null;
-    this._isPanning = false;
-    this._isRotating = false;
-  }
-
-  _onTouchStart(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    if (e.touches.length === 2) {
-      this._beginTwoFingerTouch(e.touches);
-      return;
-    }
-    if (e.touches.length !== 1) return;
-    this._pinchDist = null;
-    this._pinchAngle = null;
-    const c = this._touchCoords(e);
-    this._downPixel = { x: c.x, y: c.y };
-    this._isTouch = true;
-    this._ctrlOnDown = false;
-    this._prevNdc = pointerToNdc(this.container, c.x, c.y);
-  }
-
-  _onTouchMove(e) {
-    if (!this.enabled) return;
-    if (this._isUiTarget(e.target)) return;
-    if (e.touches.length === 2) {
-      e.preventDefault();
-      if (this._pinchDist == null) {
-        this._beginTwoFingerTouch(e.touches);
-        return;
-      }
-      const d = this._touchDistance(e.touches);
-      const angle = this._touchAngle(e.touches);
-      if (this._pinchDist != null && this._pinchDist > 0) {
-        this.camera.disableFollow();
-        this.camera.zoom(-(d - this._pinchDist), 0.15);
-      }
-      if (this._pinchAngle != null) {
-        const delta = this._normalizeAngleDelta(angle - this._pinchAngle);
-        if (Math.abs(delta) > 0.001) {
-          this.camera.disableFollow();
-          this.camera.rotate(-delta / ROTATE_SENSITIVITY, 0);
-        }
-      }
-      this._pinchDist = d;
-      this._pinchAngle = angle;
-      return;
-    }
-    if (e.touches.length !== 1) return;
-    e.preventDefault();
-    const c = this._touchCoords(e);
-    if (this.mode === 'facing' && !this._isPanning && !this._isRotating) {
-      this._updateFacingFromPointer(c.x, c.y);
-      return;
-    }
-    this._drag(c.x, c.y, false);
-  }
-
-  _onTouchEnd(e) {
-    if (!this.enabled) return;
-    if (e.touches.length === 1) {
-      this._pinchDist = null;
-      this._pinchAngle = null;
-      const t = e.touches[0];
-      this._downPixel = { x: t.clientX, y: t.clientY };
-      this._isTouch = true;
-      this._prevNdc = pointerToNdc(this.container, t.clientX, t.clientY);
-      return;
-    }
-    if (e.touches.length < 2) {
-      this._pinchDist = null;
-      this._pinchAngle = null;
-    }
-    if (e.touches.length >= 1) return;
-    const c = this._touchCoords(e);
-    this._isTouch = false;
-    this._endDrag(c.x, c.y);
   }
 }

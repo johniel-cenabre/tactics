@@ -8,6 +8,7 @@ import { configureSpriteTexture } from '../sprites/assets.js';
 import { FOG_VERTEX, FOG_FRAGMENT } from '../sprites/shader-chunks.js';
 import { sharedUniforms } from '../sprites/shared-uniforms.js';
 import { paintGround, TILE_PX, WALL_PX } from './ground-painter.js';
+import { WEATHER } from './weather.js';
 
 const FLOOR_Y = -1.6; // bottom of the earth wall at the board edge
 const PX_PER_UNIT = TILE_PX / TILE_SIZE;
@@ -20,13 +21,15 @@ const VERTEX = /* glsl */ `
   attribute vec2 px;
   attribute vec2 look; // x = brightness, y = 1 on water
   varying vec2 vPx;
-  varying vec2 vLook;
-  varying vec2 vGround;
+  uniform vec3 uDaylight;
+  varying vec3 vLight;
+  varying vec2 vAir; // strength of the wind, 1 on water
+  ${WEATHER}
   ${FOG_VERTEX}
   void main() {
     vPx = px;
-    vLook = look;
-    vGround = position.xz;
+    vLight = look.x * cloudAt(position.xz) * uDaylight;
+    vAir = vec2(gustAt(position.xz), look.y);
     vec4 view = modelViewMatrix * vec4(position, 1.0);
     vFogDepth = -view.z;
     gl_Position = projectionMatrix * view;
@@ -38,25 +41,40 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 uSize;
   uniform float uTime;
   varying vec2 vPx;
-  varying vec2 vLook;
-  varying vec2 vGround;
+  varying vec3 vLight;
+  varying vec2 vAir;
   ${FOG_FRAGMENT}
+  bool wet(vec3 c) { return c.b > c.r + 0.12; }
+  float dry(vec2 px) { return wet(texture2D(uMap, px / uSize).rgb) ? 0.0 : 1.0; }
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main() {
     vec3 c = texture2D(uMap, vPx / uSize).rgb;
-    if (vLook.y > 0.5 && c.b > c.r + 0.12) {
+    if (vAir.y > 0.5 && wet(c)) {
       // Water: let the surface drift sideways and small glints wander across.
       float sway = sin(vPx.y * ${(13.4 / TILE_PX).toFixed(3)} + uTime * 1.7) * ${(TILE_PX * 0.045).toFixed(2)};
       vec2 tile = floor(vPx / ${TILE_PX}.0) * ${TILE_PX}.0;
       vec2 px = vec2(clamp(vPx.x + sway, tile.x + 1.0, tile.x + ${TILE_PX - 1}.0), vPx.y);
       vec3 w = texture2D(uMap, px / uSize).rgb;
-      if (w.b > w.r + 0.12) c = w;
+      if (wet(w)) c = w;
       vec2 p = vPx * ${(32 / TILE_PX).toFixed(3)};
       float glint = sin(p.x * 0.31 + uTime * 0.9) * sin(p.y * 0.83 - uTime * 0.6) * sin((p.x + p.y) * 0.17 + uTime * 0.4);
       c += smoothstep(0.62, 0.86, glint) * vec3(0.2, 0.23, 0.22);
+      // Now and then something stirs below, and a ring spreads.
+      vec2 cell = floor(p / 40.0);
+      float beat = uTime * 0.24 + hash(cell) * 9.0, turn = floor(beat), age = (beat - turn) * 2.2;
+      vec2 spot = (cell + 0.3 + 0.4 * vec2(hash(cell + turn), hash(cell - turn))) * 40.0;
+      float ring = abs(length(floor(p) + 0.5 - spot) - age * 10.0);
+      c += step(ring, 0.75) * max(1.0 - age, 0.0) * vec3(0.24, 0.27, 0.26);
+      // Foam laps at the banks.
+      float reach = ${(TILE_PX / 32).toFixed(1)} * (2.0 + 1.3 * sin(uTime * 1.2 + (p.x - p.y) * 0.13));
+      float shore = max(max(dry(vPx + vec2(reach, 0.0)), dry(vPx - vec2(reach, 0.0))), max(dry(vPx + vec2(0.0, reach)), dry(vPx - vec2(0.0, reach))));
+      c = mix(c, vec3(0.8, 0.93, 0.95), 0.38 * shore);
+    } else {
+      // Blades of grass catch the light as a gust bends them.
+      float blade = smoothstep(0.42, 0.62, c.g);
+      c += vAir.x * (0.35 + blade) * smoothstep(0.02, 0.12, c.g - max(c.r, c.b)) * vec3(0.12, 0.12, 0.03);
     }
-    // Slow cloud shadows keep the field from looking flat.
-    float cloud = sin(vGround.x * 0.21 + uTime * 0.05) + sin(vGround.y * 0.27 - uTime * 0.04) + sin((vGround.x + vGround.y) * 0.13 + 1.7);
-    c *= vLook.x * (1.0 - 0.13 * smoothstep(0.7, 1.7, cloud));
+    c *= vLight;
     gl_FragColor = vec4(applyFog(c), 1.0);
   }
 `;
@@ -107,14 +125,14 @@ export function buildGroundMesh(world, atlas) {
   const tex = configureSpriteTexture(new THREE.CanvasTexture(canvas));
   tex.flipY = false;
   tex.anisotropy = 4;
-  const { uTime, uFogColor, uFogRange } = sharedUniforms;
+  const { uTime, uDaylight, uFogColor, uFogRange } = sharedUniforms;
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     uniforms: {
       uMap: { value: tex },
       uSize: { value: new THREE.Vector2(canvas.width, canvas.height) },
-      uTime, uFogColor, uFogRange,
+      uTime, uDaylight, uFogColor, uFogRange,
     },
   });
   material.addEventListener('dispose', () => tex.dispose());

@@ -2,8 +2,8 @@
 
 import { getEnemyBaseTiles } from '../world/worldgen.js';
 
-function coreAlive(state, player) {
-  return state.units.some((u) => u.player === player && u.hp > 0 && !u.summonedBy);
+function anyAlive(state, player) {
+  return state.units.some((u) => u.player === player && u.hp > 0);
 }
 
 export function findByTag(state, tag) {
@@ -25,7 +25,7 @@ export function resolveReachTiles(state, obj) {
 }
 
 function winEliminate(state) {
-  return !coreAlive(state, 2);
+  return !anyAlive(state, 2);
 }
 
 function winBoss(state, obj) {
@@ -47,7 +47,7 @@ function winReach(state, obj) {
     const u = findByTag(state, obj.unitTag);
     candidates = u && u.hp > 0 && u.player === 1 ? [u] : [];
   } else {
-    candidates = state.units.filter((u) => u.player === 1 && u.hp > 0 && !u.summonedBy);
+    candidates = state.units.filter((u) => u.player === 1 && u.hp > 0);
   }
   if (candidates.length === 0) return false;
   if (by === 'all') return candidates.every((u) => isOnTile(u, tiles));
@@ -80,7 +80,7 @@ export function evaluateStory(state) {
   const objectives = story.objectives || { win: [{ type: 'eliminate' }], lose: [] };
 
   // Lose conditions first.
-  if (!coreAlive(state, 1)) {
+  if (!anyAlive(state, 1)) {
     return { outcome: 'lose', title: 'Defeat — your army has fallen.' };
   }
   for (const l of objectives.lose || []) {
@@ -106,7 +106,7 @@ export function storyObjectiveProgress(state) {
 
   for (const w of objectives.win || []) {
     if (w.type === 'eliminate') {
-      const alive = state.units.filter((u) => u.player === 2 && u.hp > 0 && !u.summonedBy).length;
+      const alive = state.units.filter((u) => u.player === 2 && u.hp > 0).length;
       lines.push({ text: `Defeat all enemies (${alive} remaining)`, done: alive === 0 });
     } else if (w.type === 'boss') {
       const boss = findByTag(state, w.tag || 'boss');

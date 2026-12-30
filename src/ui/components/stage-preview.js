@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { PROPS, TILE_PX } from '../../data/terrain-sprites.js';
+import { TILE_PX } from '../../data/terrain-sprites.js';
 import { loadImage } from '../../render/sprites/assets.js';
 import { paintGround } from '../../render/terrain/ground-painter.js';
 import { propsForTile } from '../../render/terrain/props.js';

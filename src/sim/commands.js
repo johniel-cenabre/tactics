@@ -13,10 +13,10 @@
 //   { type: 'draftPick', classKey }
 //   { type: 'draftPlace', gx, gy }
 
-import { getPath } from '../world/grid.js';
-import { facingToward } from './unit.js';
+import { getPath, hasLineOfSight } from '../world/grid.js';
+import { facingToward, moveTiles } from './unit.js';
 import { computeStrikes, applyDamage } from './combat.js';
-import { getAvailableSkills, applySkillEffect } from './skills.js';
+import { getAvailableSkills, getSkillTargetTiles, applySkillEffect } from './skills.js';
 import { endTurn as simEndTurn, checkGameOver } from './turn.js';
 import { buildInitiativeOrder, reanimateDeadUnit, handleUnitDeath } from './summon.js';
 import { tryCollectPowerup, spawnPowerup } from './powerups.js';
@@ -64,6 +64,11 @@ export class GameController {
     }
   }
 
+  /** Whether the match this unit belongs to was left or restarted while it was being animated. */
+  _isGone(unit) {
+    return this.state.getUnitById(unit.id) !== unit;
+  }
+
   async _awaitDeathAnims() {
     if (this._deathAnims.length === 0) return;
     const pending = this._deathAnims;
@@ -76,15 +81,22 @@ export class GameController {
     checkGameOver(this.ctx);
   }
 
-  /** Serialize intents so animations never overlap. Returns a promise. */
-  dispatch(intent) {
-    const run = () => this._apply(intent);
+  /**
+   * Serialize intents so animations never overlap. Returns a promise.
+   * @param {1|2} [sender] an online opponent, whose intents only count on their own turn
+   */
+  dispatch(intent, sender) {
+    const run = () => (sender == null || sender === this._playerToAct() ? this._apply(intent) : undefined);
     this._chain = this._chain.then(run, run);
     return this._chain;
   }
 
+  _playerToAct() {
+    return this.state.phase === 'draft' ? this.currentDraftPlayer : this.state.getActiveUnit()?.player;
+  }
+
   async _apply(intent) {
-    switch (intent.type) {
+    switch (intent?.type) {
       case 'move': return this._move(intent);
       case 'undoMove': return this._undoMove(intent);
       case 'attack': return this._attack(intent);
@@ -104,12 +116,14 @@ export class GameController {
     if (!unit || unit.hp <= 0 || state.hasMoved) return;
     if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
     const path = getPath(state.world, unit.x, unit.y, intent.toGx, intent.toGy, state.units, unit);
-    if (!path || path.length <= 1) return;
+    if (!path || path.length <= 1 || path.length - 1 > moveTiles(unit)) return;
+    if (state.getUnitAtTile(intent.toGx, intent.toGy)) return;
 
     const fromGx = unit.x;
     const fromGy = unit.y;
     const fromFacing = unit.facing;
     await this._anim('animateMove', unit, path);
+    if (this._isGone(unit)) return;
     const last = path[path.length - 1];
     const prev = path[path.length - 2];
     unit.x = last.x;
@@ -127,6 +141,12 @@ export class GameController {
     if (state.story) await this._resolveDeathsAndCheckGameOver();
     if (state.phase !== 'playing') return;
     this._finishAction(unit);
+  }
+
+  _canAttack(unit, target) {
+    const distance = Math.abs(unit.x - target.x) + Math.abs(unit.y - target.y);
+    return target.player !== unit.player && distance <= (unit.range ?? 1)
+      && hasLineOfSight(this.state.world, unit.x, unit.y, target.x, target.y);
   }
 
   async _undoMove(intent) {
@@ -151,20 +171,21 @@ export class GameController {
     const unit = state.getUnitById(intent.unitId);
     const target = state.getUnitById(intent.targetId);
     if (!unit || unit.hp <= 0 || !target || target.hp <= 0 || state.hasAttacked) return;
-    if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
+    if (unit.id !== state.initiativeOrder[state.currentTurnIndex] || !this._canAttack(unit, target)) return;
 
     // Turn to face the target before striking (the victim's own facing decides flanking).
     unit.facing = facingToward(unit.x, unit.y, target.x, target.y) || unit.facing;
-    const strikes = intent.strikes || computeStrikes(unit, target, state.rng);
+    const strikes = computeStrikes(unit, target, state.rng);
     state.hasAttacked = true;
     state.lastMove = null;
     this.events.emit('unitAttack', { attacker: unit, target, strikes });
     await this._anim('animateAttack', unit, target, strikes, (strikeIndex) => {
-      if (target.hp <= 0) return;
+      if (target.hp <= 0 || this._isGone(unit)) return;
       const s = strikes[strikeIndex];
       if (!s) return;
       applyDamage(this.ctx, { attacker: unit, victim: target, amount: s.damage, preHit: s.isHit });
     });
+    if (this._isGone(unit)) return;
     await this._resolveDeathsAndCheckGameOver();
     await this._finishAction(unit);
   }
@@ -178,10 +199,10 @@ export class GameController {
     const skills = getAvailableSkills(state, unit);
     const skill = skills[intent.skillIndex];
     if (!skill || skill.disabled) return;
-    const target = intent.targetId != null ? state.getUnitById(intent.targetId) : null;
-    if (skill.target === 'enemy' && (!target || target.hp <= 0)) return;
+    const target = state.getUnitById(intent.targetId ?? unit.id);
+    if (!getSkillTargetTiles(state, unit, skill).some((t) => (t.targetUnit ?? unit) === target)) return;
 
-    if (target && (target.x !== unit.x || target.y !== unit.y)) {
+    if (target.x !== unit.x || target.y !== unit.y) {
       unit.facing = facingToward(unit.x, unit.y, target.x, target.y) || unit.facing;
     }
     unit.mp = Math.max(0, unit.mp - (skill.cost || 0));
@@ -192,13 +213,14 @@ export class GameController {
     // so damage numbers + victim flinch land with the hit, not after the wind-down.
     let applied = false;
     const apply = () => {
-      if (applied) return;
+      if (applied || this._isGone(unit)) return;
       applied = true;
       applySkillEffect(this.ctx, unit, target, skill, {
         reanimate: (summoner, corpse) => reanimateDeadUnit(this.ctx, summoner, corpse),
       });
     };
     await this._anim('animateSkill', unit, target, skill, apply);
+    if (this._isGone(unit)) return;
     apply();
     await this._resolveDeathsAndCheckGameOver();
     await this._finishAction(unit);
@@ -207,10 +229,11 @@ export class GameController {
   async _endTurn(intent) {
     const { state } = this;
     if (state.phase !== 'playing') return;
-    if (intent && intent.unitId != null && intent.unitId !== state.initiativeOrder[state.currentTurnIndex]) return;
+    if (intent.unitId != null && intent.unitId !== state.initiativeOrder[state.currentTurnIndex]) return;
     const unit = state.getActiveUnit();
-    if (unit && intent?.facing) {
-      unit.facing = intent.facing;
+    const { dx, dy } = intent.facing ?? {};
+    if (unit && [dx, dy].every((d) => [-1, 0, 1].includes(d)) && (dx || dy)) {
+      unit.facing = { dx, dy };
       this.events.emit('unitFacingChanged', { unit });
     }
     await this._doEndTurn();

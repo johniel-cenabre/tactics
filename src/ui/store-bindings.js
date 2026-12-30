@@ -29,6 +29,7 @@ export function bindStore(state, bus, rally) {
       name: s.name,
       cost: s.cost || 0,
       hpCost: s.hpCost || 0,
+      deadly: s.hpCost >= unit.hp, // paying for it takes the last HP
       level: s.level || 1,
       range: s.range || 0,
       description: s.description || '',
@@ -83,13 +84,6 @@ export function bindStore(state, bus, rally) {
     });
   };
 
-  const isHumanDraftTurn = (player) => {
-    if (state.gameMode === 'cvcpu') return false;
-    if ((state.gameMode === 'pvcpu' || state.gameMode === 'story') && player !== 1) return false;
-    if (state.gameMode === 'online' && player !== state.localPlayerNumber) return false;
-    return true;
-  };
-
   const syncDraft = () => {
     const d = state.draft;
     if (!d) { patchUi({ draft: null }); return; }
@@ -107,13 +101,13 @@ export function bindStore(state, bus, rally) {
         teams: { 1: team(1), 2: team(2) },
         drafts: { 1: d.order.includes(1), 2: d.order.includes(2) },
         picksPerPlayer: state.settings.draftPicksPerPlayer,
-        isHumanTurn: isHumanDraftTurn(player),
+        isHumanTurn: state.isLocalHuman(player),
       },
     });
   };
 
   // --- Playing HUD ---
-  for (const type of ['playingStarted', 'turnChanged', 'afterEndTurn', 'actionResolved', 'initiativeChanged', 'unitDied', 'rallyChanged']) {
+  for (const type of ['playingStarted', 'turnChanged', 'afterEndTurn', 'actionResolved', 'initiativeChanged', 'unitDied', 'unitTransformed', 'rallyChanged']) {
     bus.on(type, syncHud);
   }
   bus.on('unitMoved', () => { if (state.story) syncHud(); });
@@ -192,7 +186,7 @@ export function bindStore(state, bus, rally) {
   });
 
   bus.on('gameOver', ({ winner, title, classRecord, outcome, stageId }) => {
-    const units = state.units.filter((u) => !u.summonedBy);
+    const { units } = state;
     const best = stats.best(winner != null ? units.filter((u) => u.player === winner) : units);
     let nextStageIndex = null, stars = null;
     if (stageId) {

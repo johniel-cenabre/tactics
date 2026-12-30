@@ -111,17 +111,14 @@ export class UnitRenderer {
     const b = this.bus;
     b.on('draftPickChosen', ({ classKey }) => preloadHero(classKey));
     b.on('unitPlaced', ({ unit }) => { this.addUnit(unit); this.updateBorders(); });
-    b.on('unitSummoned', ({ unit, grayscale }) => {
-      this.addUnit(unit, grayscale);
-      const fig = this.figures.get(unit.id);
-      // Match summoner facing when spawned mid-battle; draft placements keep team default.
-      const summoner = unit.summonedBy != null ? this.figures.get(unit.summonedBy) : null;
-      if (summoner) fig.setFacing(summoner.facingYaw);
-      this.fx.pillar(fig.position, { color: 0x12ff8a });
+    b.on('unitSummoned', ({ unit }) => {
+      this.addUnit(unit);
+      this.fx.pillar(this.figures.get(unit.id).position, { color: 0x12ff8a });
       this.updateBorders();
       this.updatePointer();
     });
     b.on('unitRemoved', ({ unit }) => this.removeUnit(unit));
+    b.on('unitTransformed', ({ unit }) => this.changeShape(unit));
     b.on('unitStatsChanged', ({ unit, selfCost }) => {
       const prev = this._lastHp.get(unit.id);
       const tookDamage = prev != null && unit.hp < prev && unit.hp > 0;
@@ -158,6 +155,7 @@ export class UnitRenderer {
     else if (kind === 'debuff') this.fx.rise(pos, { sprite: 'bubble', color: 0xb030ff, count: 5 });
     else if (kind === 'poison') this.fx.rise(pos, { sprite: 'bubble', color: 0x6bff1a, count: 7 });
     else if (kind === 'vodoo') this.fx.impact(pos, { color: 0xc030ff });
+    else if (kind === 'mana') this.fx.impact(pos, { color: 0x3a9bff });
   }
 
   /** Per-frame upkeep: sprite art by view angle, markers, see-through scenery. */
@@ -203,14 +201,14 @@ export class UnitRenderer {
 
   // --- sprite lifecycle ---
 
-  addUnit(unit, grayscale = false) {
+  addUnit(unit) {
     if (this.figures.has(unit.id)) this.removeUnit(unit);
     const fig = new SpriteFigure(unit.class);
     fig.position.copy(this.view.worldPos(unit.x, unit.y));
     fig.setFacing(facingAngle(unit));
     fig.busy = 0;
     fig.level = unit.level || 1;
-    if (grayscale) fig.grey = 0.85;
+    if (unit.isReanimated) fig.grey = 0.85;
     this.view.scene.add(fig);
     this.figures.set(unit.id, fig);
     this._lastHp.set(unit.id, unit.hp);
@@ -230,6 +228,16 @@ export class UnitRenderer {
     this.figures.delete(id);
     this._lastHp.delete(id);
     this.updateBorders();
+  }
+
+  /** The unit looks like the hero it has become, with that hero's HP: no wound to flinch at. */
+  changeShape(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) return;
+    fig.wear(unit.class);
+    fig.ready.then(() => this.view.requestRender());
+    this._lastHp.set(unit.id, unit.hp);
+    this.updateLowHp(unit);
   }
 
   clear() {
@@ -410,6 +418,8 @@ export class UnitRenderer {
     if (!skilled) this._slivers(at, aim, color, accent, weight);
     if (skilled || style === 'blow' || weight > 1.2) this.fx.ripple(at, { color: skilled ? accent : color, scale: weight });
     this.view.shake((skilled ? 0.065 : 0.045) * weight ** 2);
+    if (skilled || weight > 1.2) this.view.blast(at, 0.55 * weight);
+    this.fx.dust(at, (skilled ? 1.15 : 0.75) * weight, { count: skilled ? 9 : 5, dx: aim.dx, dz: aim.dz });
   }
 
   /** A few slivers of light out the far side: the finish of a basic attack. */
@@ -457,6 +467,7 @@ export class UnitRenderer {
       });
     }
     const height = reaching ? 0.05 : 0.2 + step * 0.16;
+    this.fx.dust(back, 0.75 * weight, { count: 4, dx: -aim.dx, dz: -aim.dz });
     await this._leap(fig, back, near, (LEAP_MS + step * 55) * (reaching ? 0.7 : 1) * weight, height, (t) => {
       fig.pose(role, strikeAt * lerp(drawn, 0.85, t));
       fig.lean = lerp(coiled, -0.5, easeOut(t));
@@ -485,6 +496,7 @@ export class UnitRenderer {
       fig.stretch(1 + 0.09 * land, 1 - 0.1 * land);
     });
     fig.position.copy(start);
+    if (!reaching) this.fx.dust(start, 0.55 * weight, { count: 3 });
   }
 
   /** The fast part of a swing: the whole body snaps from drawn back to thrown forward. */
@@ -508,12 +520,14 @@ export class UnitRenderer {
     });
   }
 
-  /** Play a wind-up; on a stage it takes longer, and power gathers all through it. */
-  _windUp(duration, stage, onUpdate) {
+  /** Play a wind-up; on a stage it takes longer, and power gathers all through it. Spells blow the dust away in pulses. */
+  _windUp(fig, duration, stage, onUpdate) {
     if (!stage) return this._run(duration, onUpdate);
     const ms = WIND_UP_MS[stage.kind];
+    let pulses = 0;
     return this._run(ms, (t) => {
       stage.charge(t, (t * ms) / 1000);
+      if (stage.kind === 'spell' && t > (pulses + 0.6) / 4) this.fx.dust(fig.position, 0.7 + 0.15 * pulses++, { count: 5 });
       onUpdate(chargePose(t), t);
     });
   }
@@ -526,7 +540,7 @@ export class UnitRenderer {
   async _coil(fig, windUp, { role, reach, aim, color, accent, stage }) {
     const start = fig.position.clone(), yaw = fig.facingYaw, { at, glint } = WIND_UPS[windUp];
     const ms = WIND_UP_MS[stage.kind];
-    let images = 0, glinted = false;
+    let images = 0, glinted = false, airborne = false;
     this.fx.dust(start, 0.9);
     await this._run(ms, (t) => {
       const p = at(t);
@@ -536,6 +550,8 @@ export class UnitRenderer {
       fig.lift = p.lift;
       fig.lean = p.lean;
       fig.sway = p.sway;
+      if (airborne && p.lift < 0.02) this.fx.dust(fig.position, 0.85);
+      airborne = p.lift > 0.02;
       fig.stretch(p.wide, p.tall);
       this._shiver(fig, 0.02 * phase(t, 0.8, 0.9), t);
       stage.charge(t, (t * ms) / 1000);
@@ -572,7 +588,7 @@ export class UnitRenderer {
     const draw = look.arc || anim !== 'shoot' ? -0.45 : -0.2; // lobbed weapons wind up further
 
     if (skilled) await this._coil(fig, look.windUp, { role, reach: strikeAt, aim, color, accent, stage });
-    else await this._windUp(duration * strikeAt * DRAW_PACE, stage, (t, elapsed) => {
+    else await this._windUp(fig, duration * strikeAt * DRAW_PACE, stage, (t, elapsed) => {
       fig.pose(role, strikeAt * t);
       const e = easeOut(t), snap = kick > 0 ? easeIn(phase(t, 0.82, 1)) : 0;
       fig.lean = lerp(draw * e, kick, snap);
@@ -585,7 +601,7 @@ export class UnitRenderer {
     const flight = this.fx.projectile(look.projectile || 'orb', from, aim.to, {
       ...look, scale: spell ? 1.6 : skilled ? 1.25 : 1, comet: [color, accent], glow: stage ? 1 : 0.75, onMove: stage?.fly,
     });
-    if (kick < 0) this.fx.dust(fig.position, 0.8);
+    this.fx.dust(fig.position, 0.8, { count: 3, dx: kick * aim.dx, dz: kick * aim.dz });
     const recoil = this._run(duration * (1 - strikeAt) + 120, (t) => {
       fig.position.lerpVectors(stand, start, easeOut(t));
       fig.pose(role, lerp(strikeAt, 1, t));
@@ -610,6 +626,9 @@ export class UnitRenderer {
       this.fx.ripple(aim.to, { color });
     }
     this.view.shake(spell || skilled ? 0.07 : 0.03);
+    if (spell || skilled) this.view.blast(aim.to, spell ? 1.1 : 0.6);
+    if (spell) this.fx.dust(aim.to, 1.7, { count: 16 });
+    else this.fx.dust(aim.to, skilled ? 1.15 : 0.65, { count: skilled ? 9 : 4, dx: aim.dx, dz: aim.dz });
     this._land(aim, spell || skilled ? 1.1 : 0.8, { color, flash: stage ? 0.3 : 0.24 }, onHit);
     await recoil;
   }
@@ -617,7 +636,7 @@ export class UnitRenderer {
   /** Rise off the ground gathering power, then slam it down; `onRelease` may take its time. */
   async _cast(fig, color, onRelease, stage = null) {
     const strikeAt = STRIKE_AT[fig.animFor('cast')] ?? 0.5;
-    await this._windUp(CAST_MS * strikeAt * DRAW_PACE, stage, (t) => {
+    await this._windUp(fig, CAST_MS * strikeAt * DRAW_PACE, stage, (t) => {
       fig.pose('cast', strikeAt * t);
       const e = easeOut(t), slam = easeIn(phase(t, 0.84, 1));
       fig.lift = lerp(0.3 * e + 0.02 * Math.sin(t * 20), 0, slam);
@@ -627,6 +646,7 @@ export class UnitRenderer {
     fig.lift = 0;
     if (stage) this._release(fig, stage, stage.kind === 'spell' && 'spellReleased');
     this.fx.ripple(fig.position, { color, scale: 0.8 });
+    this.fx.dust(fig.position, stage?.kind === 'spell' ? 1.2 : 0.9, { count: 8 });
     this.view.shake(0.03);
     const delivered = onRelease();
     await this._run(CAST_MS * (1 - strikeAt) * (stage?.kind === 'support' ? SUPPORT_PACE : 1), (t) => {
@@ -641,7 +661,7 @@ export class UnitRenderer {
   /** Charge a weapon with magic before closing in. */
   async _gather(fig, stage) {
     const strikeAt = STRIKE_AT[fig.animFor('cast')] ?? 0.5;
-    await this._windUp(0, stage, (t, elapsed) => {
+    await this._windUp(fig, 0, stage, (t, elapsed) => {
       fig.pose('cast', strikeAt * t);
       this._strain(fig, elapsed, 0.14);
     });
@@ -691,7 +711,10 @@ export class UnitRenderer {
       fig.position.lerpVectors(from, to, at - i);
       fig.setFacing(Math.atan2(to.x - from.x, to.z - from.z));
       const footfall = fig.walk(at);
-      if (footfall < step) this.bus.emit('footstep', { unit });
+      if (footfall < step) {
+        this.bus.emit('footstep', { unit });
+        this.fx.dust(fig.position, 0.5, { count: 3, dx: from.x - to.x, dz: from.z - to.z });
+      }
       step = footfall;
       // A light bounce between steps, fading in and out at the ends of the path.
       fig.lift = arc(footfall) * 0.06 * clamp01(3 * Math.min(at, tiles - at));
@@ -781,7 +804,11 @@ export class UnitRenderer {
       for (const r of shared ? [unit, target] : [onSelf ? unit : target]) {
         if (look.kind === 'holy' && !look.heal) this.fx.pillar(this._posOf(r), { color: look.color });
         if (look.stage === 'support') this._mark(r, look);
-        else this.fx.rise(this._posOf(r), { color: look.accent, count: 9 });
+        else {
+          this.fx.rise(this._posOf(r), { color: look.accent, count: 9 });
+          this.view.blast(this._posOf(r), 1.1);
+          this.fx.dust(this._posOf(r), 1.7, { count: 16 });
+        }
       }
       onHit?.();
       if (stage) await this._run(AFTERGLOW_MS, () => {});
@@ -828,7 +855,7 @@ export class UnitRenderer {
       fig.tint(blow.color ?? 0xffffff, Math.max(0, 0.4 - t * 2.5));
       if (!landed && t >= 0.5) {
         landed = true;
-        this.fx.dust(fig.position, 1.4);
+        this.fx.dust(fig.position, 1.3, { count: 8 });
         this.view.shake(0.05);
       }
     }).then(() => this._run(FADE_MS, (t) => {
@@ -884,6 +911,7 @@ export class UnitRenderer {
     const from = fig.position.clone();
     const end = this.view.worldPos(to.gx, to.gy);
     this.updateBorders();
+    this.fx.dust(from, 0.9, { count: 5, dx: end.x - from.x, dz: end.z - from.z });
     this._perform(fig, () => this._run(KNOCKBACK_MS, (t) => {
       fig.position.lerpVectors(from, end, easeOut(t));
     }).then(() => {

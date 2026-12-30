@@ -41,7 +41,9 @@ class MatchMenu extends SignalWatcher(LitElement) {
           <button type="button" class="btn btn-danger" @click=${() => this._leave('quit')}>${this._leaving === 'quit' ? 'Quit now?' : 'Quit battle'}</button>
         </div>
         <div class="match-menu-settings">
-          <label for="pref-volume">Sound volume</label>
+          <label for="pref-music">Music volume</label>
+          <input id="pref-music" type="range" min="0" max="1" step="0.1" .value=${String(p.musicVolume)} @change=${set('musicVolume')} />
+          <label for="pref-volume">Sound effects volume</label>
           <input id="pref-volume" type="range" min="0" max="1" step="0.1" .value=${String(p.volume)}
             @change=${(e) => { set('volume')(e); actions.playSound('select'); }} />
           <span id="pref-speed">Game speed</span>

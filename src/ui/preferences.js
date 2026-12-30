@@ -3,8 +3,9 @@
 
 const STORAGE_KEY = 'tactics.preferences';
 
-const DEFAULTS = {
-  volume: 0.6,         // 0 is silent
+export const DEFAULTS = {
+  volume: 0.6,         // sound effects; 0 is silent
+  musicVolume: 0.4,    // likewise
   speed: 1,            // 1 or 2
   chooseFacing: false, // pick the facing by hand at the end of every turn
   tips: true,

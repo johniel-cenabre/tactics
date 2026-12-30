@@ -1,16 +1,20 @@
 // Draft AI: produces draftPick / draftPlace intents for CPU-controlled players.
-// Preferences: strongest by measured win rate, balanced lineup, tanky, aggressive,
-// scout, ranged, caster, random, custom. It only decides; the command bus applies.
+// Preferences: strongest, balanced lineup, tanky, aggressive, scout, ranged, caster,
+// custom and random. All but random rank heroes by the win rates that balancing
+// measured. It only decides; the command bus applies.
 
-import { CLASS_KEYS, CLASSES, CLASS_STAT_VARIANCE } from '../data/classes.js';
-import { AI_DRAFT_CUSTOM_ORDER, CLASS_DRAFT_ROLE, getBalancedTargets } from '../data/draft-config.js';
+import { CLASS_KEYS, CLASSES } from '../data/classes.js';
+import {
+  AI_DRAFT_CUSTOM_ORDER, byWinRate, CLASS_DRAFT_ROLE, DRAFT_STYLE_STATS, getBalancedTargets,
+} from '../data/draft-config.js';
 import { AI_DIFFICULTY, DEFAULT_AI_DIFFICULTY } from '../data/ai-config.js';
-import { CLASS_WIN_RATES } from '../data/class-win-rates.js';
 import { getCurrentDraftPlayer } from '../sim/draft.js';
-import { pickSpreadPlacementTile } from './helpers.js';
+import { pickPlacementTile } from './helpers.js';
 
 /** 'strongest' picks at random among this many top classes, so line-ups vary. */
 const STRONGEST_POOL = 3;
+/** A style takes the strongest of this many heroes that suit it best. */
+const STYLE_POOL = 3;
 
 export class DraftAI {
   constructor({ state, controller, bus, isCPU }) {
@@ -55,7 +59,7 @@ export class DraftAI {
         const key = this._pickClass(player);
         if (key) await this.controller.dispatch({ type: 'draftPick', classKey: key });
       } else {
-        const tile = pickSpreadPlacementTile(this.state, player, d.placementTiles);
+        const tile = pickPlacementTile(this.state, player, d.placementTiles);
         if (tile) await this.controller.dispatch({ type: 'draftPlace', gx: tile.gx, gy: tile.gy });
       }
     } finally {
@@ -66,54 +70,55 @@ export class DraftAI {
   }
 
   _pickClass(player) {
-    const avail = this.state.draft.availableClasses;
-    const available = CLASS_KEYS.filter((k) => avail.has(k));
-    if (available.length === 0) return null;
-    let pref = this.state.aiDraftPreference || 'auto';
-    if (pref === 'auto') pref = (AI_DIFFICULTY[this.state.aiDifficulty] ?? AI_DIFFICULTY[DEFAULT_AI_DIFFICULTY]).draft;
-    const C = (k) => CLASSES[k] || {};
-
-    if (pref === 'random') return available[Math.floor(this.state.rng.next() * available.length)];
-    if (pref === 'strongest') {
-      const ranked = available.sort((a, b) => (CLASS_WIN_RATES[b] ?? 0) - (CLASS_WIN_RATES[a] ?? 0));
-      return ranked[Math.floor(this.state.rng.next() * Math.min(STRONGEST_POOL, ranked.length))];
-    }
-    if (pref === 'custom') return AI_DRAFT_CUSTOM_ORDER.find((k) => avail.has(k)) || available[0];
-
-    const best2 = (a, b) => {
-      let best = available[0], va = a(best), vb = b(best);
-      for (let i = 1; i < available.length; i++) {
-        const k = available[i], x = a(k), y = b(k);
-        if (x > va || (x === va && y > vb)) { best = k; va = x; vb = y; }
-      }
-      return best;
-    };
-    if (pref === 'tanky') return best2((k) => C(k).hp ?? 0, (k) => C(k).vit ?? 0);
-    if (pref === 'aggressive') return best2((k) => C(k).str ?? 0, (k) => C(k).agi ?? 0);
-    if (pref === 'scout') return best2((k) => C(k).agi ?? 0, (k) => C(k).dex ?? 0);
-    if (pref === 'ranged') return best2((k) => C(k).range ?? 0, (k) => C(k).dex ?? 0);
-    if (pref === 'caster') return best2((k) => C(k).int ?? 0, (k) => C(k).mp ?? 0);
-
-    // balanced: fill role deficits, tie-break on HP then lowest stat variance.
-    const n = this.state.settings.draftPicksPerPlayer;
-    const targets = getBalancedTargets(n);
-    const roleCounts = { tank: 0, melee: 0, support: 0, ranged: 0, caster: 0 };
-    for (const u of this.state.units) {
-      if (u.player !== player) continue;
-      const role = CLASS_DRAFT_ROLE[u.class];
-      if (role) roleCounts[role]++;
-    }
-    const deficit = (r) => Math.max(0, (targets[r] ?? 0) - (roleCounts[r] ?? 0));
-    const score = (k) => {
-      const role = CLASS_DRAFT_ROLE[k];
-      return { def: role != null ? deficit(role) : 0, hp: C(k).hp ?? 0, negVar: -(CLASS_STAT_VARIANCE[k] ?? Infinity) };
-    };
-    const better = (A, B) => (A.def !== B.def ? A.def > B.def : A.hp !== B.hp ? A.hp > B.hp : A.negVar > B.negVar);
-    let best = available[0], sb = score(best);
-    for (let i = 1; i < available.length; i++) {
-      const s = score(available[i]);
-      if (better(s, sb)) { best = available[i]; sb = s; }
-    }
-    return best;
+    const { draft, units, settings, rng, aiDifficulty, aiDraftPreference } = this.state;
+    let preference = aiDraftPreference || 'auto';
+    if (preference === 'auto') preference = (AI_DIFFICULTY[aiDifficulty] ?? AI_DIFFICULTY[DEFAULT_AI_DIFFICULTY]).draft;
+    return chooseClass({
+      preference,
+      available: CLASS_KEYS.filter((k) => draft.availableClasses.has(k)),
+      lineup: units.filter((u) => u.player === player).map((u) => u.class),
+      lineupSize: settings.draftPicksPerPlayer,
+      rng,
+    });
   }
+}
+
+/**
+ * The class to draft next. Every preference except 'random' decides which heroes fit, and
+ * then goes by their win rates in the latest balancing run.
+ * @param {object} opts
+ * @param {string} opts.preference any AI_DRAFT_PREFERENCE_OPTIONS value but 'auto'
+ * @param {string[]} opts.available
+ * @param {string[]} opts.lineup classes this player already has
+ * @param {number} opts.lineupSize
+ * @param {{ next: () => number }} opts.rng
+ * @returns {string|null}
+ */
+export function chooseClass({ preference, available, lineup, lineupSize, rng }) {
+  if (!available.length) return null;
+  const anyOf = (keys) => keys[Math.floor(rng.next() * keys.length)];
+  if (preference === 'random') return anyOf(available);
+  if (preference === 'strongest') return anyOf(byWinRate(available).slice(0, STRONGEST_POOL));
+  if (preference === 'custom') return AI_DRAFT_CUSTOM_ORDER.find((k) => available.includes(k)) ?? available[0];
+  if (DRAFT_STYLE_STATS[preference]) return byWinRate(bestSuited(available, DRAFT_STYLE_STATS[preference]))[0];
+  return byWinRate(mostNeeded(available, lineup, lineupSize))[0];
+}
+
+/** The few heroes with the most of a style's stats. */
+function bestSuited(available, [first, second]) {
+  const stat = (k, key) => CLASSES[k][key] ?? 0;
+  return [...available]
+    .sort((a, b) => stat(b, first) - stat(a, first) || stat(b, second) - stat(a, second))
+    .slice(0, STYLE_POOL);
+}
+
+/** The heroes whose role a balanced lineup lacks most. */
+function mostNeeded(available, lineup, lineupSize) {
+  const targets = getBalancedTargets(lineupSize);
+  const lack = (k) => {
+    const role = CLASS_DRAFT_ROLE[k];
+    return Math.max(0, (targets[role] ?? 0) - lineup.filter((l) => CLASS_DRAFT_ROLE[l] === role).length);
+  };
+  const most = Math.max(...available.map(lack));
+  return available.filter((k) => lack(k) === most);
 }

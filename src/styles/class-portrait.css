@@ -1,8 +1,6 @@
 /* One portrait frame for every screen. Screens set a width; the 3:4 shape, the crop and
-   the look come from here. */
+   the look come from here. Pictures are 3:4 too, so a large frame shows all of one. */
 .class-portrait {
-  --head-share: 0.44; /* head height as a share of the frame height */
-  --head-line: 0.36;  /* where the middle of the head sits, from the top */
   position: relative;
   display: block;
   flex-shrink: 0;
@@ -31,15 +29,18 @@
   object-fit: cover;
   object-position: top;
 }
-/* Scale the picture until the head fills its share, then slide the head into place
-   without ever uncovering an edge. */
-.class-portrait img.framed {
-  --h: max(100cqh, calc(100cqw / var(--aspect)), calc(100cqh * var(--head-share) / var(--head)));
-  --w: calc(var(--h) * var(--aspect));
-  inset: auto;
-  max-width: none;
-  width: var(--w);
-  height: var(--h);
-  left: clamp(calc(100cqw - var(--w)), calc(50cqw - var(--w) * var(--cx)), 0px);
-  top: clamp(calc(100cqh - var(--h)), calc(100cqh * var(--head-line) - var(--h) * var(--cy)), 0px);
+/* Too small for a half-length portrait: scale it until the head fills its share, then
+   slide the head into place without ever uncovering an edge. */
+@container (max-width: 60px) {
+  .class-portrait img.framed {
+    --head-share: 0.72; /* head height as a share of the frame height */
+    --head-line: 0.46;  /* where the middle of the head sits, from the top */
+    --zoom: max(1, calc(var(--head-share) / var(--head)));
+    inset: auto;
+    max-width: none;
+    width: calc(100cqw * var(--zoom));
+    height: calc(100cqh * var(--zoom));
+    left: clamp(calc(100cqw * (1 - var(--zoom))), calc(100cqw * (0.5 - var(--zoom) * var(--cx))), 0px);
+    top: clamp(calc(100cqh * (1 - var(--zoom))), calc(100cqh * (var(--head-line) - var(--zoom) * var(--cy))), 0px);
+  }
 }

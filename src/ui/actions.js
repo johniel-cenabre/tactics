@@ -57,6 +57,7 @@ export const actions = {
   restart: () => {},
   quit: () => {},
   setPreference: (_key, _value) => {},
+  toggleMusic: () => {},
   cycleSpeed: () => {},
   /** Fast-forward to the player's next turn. */
   skipTurn: () => {},

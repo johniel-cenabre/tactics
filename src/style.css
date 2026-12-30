@@ -544,8 +544,6 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
 
 /* src/styles/class-portrait.css */
 .class-portrait {
-  --head-share: 0.44;
-  --head-line: 0.36;
   position: relative;
   display: block;
   flex-shrink: 0;
@@ -573,15 +571,18 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   object-fit: cover;
   object-position: top;
 }
-.class-portrait img.framed {
-  --h: max(100cqh, calc(100cqw / var(--aspect)), calc(100cqh * var(--head-share) / var(--head)));
-  --w: calc(var(--h) * var(--aspect));
-  inset: auto;
-  max-width: none;
-  width: var(--w);
-  height: var(--h);
-  left: clamp(calc(100cqw - var(--w)), calc(50cqw - var(--w) * var(--cx)), 0px);
-  top: clamp(calc(100cqh - var(--h)), calc(100cqh * var(--head-line) - var(--h) * var(--cy)), 0px);
+@container (max-width: 60px) {
+  .class-portrait img.framed {
+    --head-share: 0.72;
+    --head-line: 0.46;
+    --zoom: max(1, calc(var(--head-share) / var(--head)));
+    inset: auto;
+    max-width: none;
+    width: calc(100cqw * var(--zoom));
+    height: calc(100cqh * var(--zoom));
+    left: clamp(calc(100cqw * (1 - var(--zoom))), calc(100cqw * (0.5 - var(--zoom) * var(--cx))), 0px);
+    top: clamp(calc(100cqh * (1 - var(--zoom))), calc(100cqh * (var(--head-line) - var(--zoom) * var(--cy))), 0px);
+  }
 }
 
 /* src/styles/battle.css */
@@ -1000,6 +1001,11 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
 }
 .skill-text {
   grid-column: 1 / -1;
+}
+.skill-warning {
+  grid-column: 1 / -1;
+  font-weight: 600;
+  color: var(--red);
 }
 .danger-btn {
   grid-column: 3;
@@ -1924,6 +1930,9 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
 }
 .combat-text-float.damage {
   color: #ff6a5e;
+}
+.combat-text-float.mana {
+  color: #6fb4ff;
 }
 .combat-text-float.heal {
   color: #6bea84;

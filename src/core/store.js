@@ -14,7 +14,7 @@ import { loadPreferences } from '../ui/preferences.js';
 /** The single app-wide UI state signal. Holds a plain object; replace wholesale. */
 export const uiState = signal(createInitialUiState());
 
-export function createInitialUiState() {
+function createInitialUiState() {
   return {
     // High-level flow
     screen: 'mode-select', // 'mode-select' | 'story-select' | 'game' | 'editor'
@@ -66,11 +66,6 @@ export function createInitialUiState() {
 /** Shallow-merge a patch into the UI state, triggering subscribers. */
 export function patchUi(patch) {
   uiState.value = { ...uiState.value, ...patch };
-}
-
-/** Replace the whole UI state. */
-export function setUi(next) {
-  uiState.value = next;
 }
 
 export { signal, computed, effect };

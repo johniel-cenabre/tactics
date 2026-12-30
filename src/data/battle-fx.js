@@ -118,7 +118,7 @@ const SKILLS = {
   warCry: { kind: 'aura', color: 0xff5a1a }, bash: { kind: 'strike', windUp: 'hop', style: 'blow' },
   gnaw: { kind: 'strike', stage: 'skill', windUp: 'prowl', style: 'claw', steal: true },
   infect: { kind: 'bolt', role: 'attack', projectile: 'dart', drive: true, speed: 17, bubbles: true, color: 0x6bff1a },
-  vodoo: { kind: 'bolt' }, malediction: { kind: 'bolt', stage: 'spell' },
+  vodoo: { kind: 'bolt' }, spiritForm: { kind: 'holy' },
   foresight: { kind: 'aura', color: 0x2ac4ff }, overheal: { kind: 'aura', heal: true, color: GREEN },
   skewer: { kind: 'bolt', stage: 'skill', windUp: 'pump', role: 'attack', projectile: 'spear', arc: 0.45, drive: true, speed: 14 },
   rapid: { kind: 'aura', color: 0xffe01f },
