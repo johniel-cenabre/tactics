@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { enlargeCell, FramePainter } from './hd.mjs';
 import { CUSTOM_GEAR, gearLayers, spearToTube } from './gear.mjs';
+import { TREATMENTS } from './treatments.mjs';
 
 const COMMIT = '505d947928f051c420a5e7edd495e7649c21855c';
 const REMOTE = `https://raw.githubusercontent.com/LiberatedPixelCup/Universal-LPC-Spritesheet-Character-Generator/${COMMIT}/`;
@@ -17,6 +18,7 @@ export const LPC_SOURCE = `https://github.com/LiberatedPixelCup/Universal-LPC-Sp
 
 const BODY_FRAME = 64;
 const ROW_OF_DIR = [0, 1, 2, 3]; // up, left, down, right — the LPC row order
+const DIRS = ['up', 'left', 'down', 'right'];
 
 /** Base animations: frame count, and whether the sheet holds four directions. */
 export const ANIMATIONS = {
@@ -224,7 +226,7 @@ export async function composeAnimation(lib, recipe, anim, { bare = false } = {})
       if (!img) continue;
       layers.push({
         img, z: opts.z ?? layer.zPos, size: over?.size ?? BODY_FRAME,
-        below: opts.belowChin, part: HEAD_PARTS.test(base) ? 'head' : GEAR.test(base) ? 'gear' : 'body',
+        below: opts.belowChin, treat: opts.treat, part: HEAD_PARTS.test(base) ? 'head' : GEAR.test(base) ? 'gear' : 'body',
         straight: !opts.asTube && /^weapon\/(sword|polearm|magic\/simple)/.test(base), isSkull: base.startsWith('head/heads/'), gloss: glossOf(def, base),
       });
     }
@@ -246,6 +248,7 @@ function clipAbove(cell, row) {
 
 function paintFrame(layers, gear, col, row, upright) {
   const cells = layers.map((l) => ({ ...l, cell: enlargeCell(l.img, l.size, col, row, l), off: (CANVAS - l.size) / 2 }));
+  for (const c of cells) if (c.cell && c.treat) c.cell = TREATMENTS[c.treat](c.cell, { dir: DIRS[row], frame: col }) ?? c.cell;
   for (const g of gear) cells.push({ ...g, off: (CANVAS - BODY_FRAME) / 2 });
   cells.sort((a, b) => a.z - b.z);
   const skull = cells.find((c) => c.isSkull && c.cell);

@@ -60,6 +60,30 @@ function goldenCross(along, side) {
   return lit > 0 ? GOLD.light : depth < 1.2 ? GOLD.deep : GOLD.face;
 }
 
+const AXE = { ...IRON, bark: [92, 62, 36], barkLight: [142, 100, 60], barkEdge: [40, 26, 18], vine: [98, 146, 52], vineLight: [160, 198, 88], steel: [128, 138, 142], steelDark: [78, 88, 94], honed: [226, 236, 236] };
+
+/** A woodsman's great axe: gnarled haft with a vine around it, one broad bearded blade. */
+export function woodAxe(along, side) {
+  const knot = Math.sin(along * 0.42) * 0.35 + Math.sin(along * 0.17 + 1) * 0.3, s = Math.abs(side - knot);
+  const at = along - 35; // blade: from the haft towards one side
+  if (Math.abs(at) < 11.5 && side < 1.6) {
+    const out = -side, reach = 12.5 - (at * at) * 0.016; // curved cutting edge
+    const neck = 3.1 + Math.max(0, out - 2.5) ** 1.35 * 0.36, beard = at < 0 ? 1.12 : 1;
+    if (out > 1 && out < reach && Math.abs(at) < Math.min(11, neck * beard)) {
+      const rim = Math.min(reach - out, neck * beard - Math.abs(at));
+      if (rim < 0.55) return AXE.edge;
+      if (reach - out < 2.6) return AXE.honed;
+      return Math.hypot(at, out - 6) < 1.5 ? AXE.vine : at > 0 ? AXE.steel : AXE.steelDark;
+    }
+    if (Math.abs(at) < 3.4 && out > -2.6 && out <= 1.6) return Math.abs(at) > 2.8 || out < -2 ? AXE.edge : at > 0 ? AXE.steel : AXE.steelDark; // socket
+  }
+  if (along < -12 || along > 42 || s > 1.75) return null;
+  if (s > 1.2) return AXE.barkEdge;
+  const twist = Math.sin(along * 0.62) * 1.5;
+  if (along > 8 && along < 30 && Math.abs(side - knot - twist) < 0.62) return side < knot ? AXE.vineLight : AXE.vine;
+  return side < knot ? AXE.barkLight : AXE.bark;
+}
+
 const WOOD = { edge: [44, 28, 22], body: [122, 78, 48], light: [164, 112, 72], bind: [150, 40, 44] };
 
 /** Throwing spear, held at its balance point. */
@@ -169,6 +193,7 @@ export const CUSTOM_GEAR = {
   },
   greatsword: { ...TWO_HANDED, paint: greatsword, length: 52, gloss: 0.7 },
   goldenCross: { ...TWO_HANDED, paint: goldenCross, length: 46, gloss: 0.8 },
+  woodAxe: { ...TWO_HANDED, paint: woodAxe, length: 44, gloss: 0.45, edge: { up: 1, left: 1, down: -1, right: -1 } }, // it swings edge first
 };
 
 /** Layers of a custom weapon for one frame: painted cell, depth and what it covers. */
@@ -178,17 +203,18 @@ export function gearLayers(name, anim, dirIndex, frame) {
   if (!pose) return [];
   const length = gear.lengthOf?.(dir, frame) ?? gear.length;
   const back = gear.behind(anim, dir, frame);
-  const layer = (z, from, to) => ({ z, part: 'gear', gloss: gear.gloss, cell: paintGear(gear.paint, pose, length, from, to) });
+  const layer = (z, from, to) => ({ z, part: 'gear', gloss: gear.gloss, cell: paintGear(gear, dir, pose, length, from, to) });
   return back && gear.splitAt ? [layer(4, gear.splitAt, 99), layer(145, -99, gear.splitAt)] : [layer(back ? 8 : 145, -99, 99)];
 }
 
-function paintGear(paint, [gx, gy, angle, squeeze = 1], length, from, to) {
+function paintGear(gear, dir, [gx, gy, angle, squeeze = 1], length, from, to) {
+  const { paint } = gear, edge = gear.edge?.[dir];
   const reach = length + 14, x0 = Math.floor(gx - reach), y0 = Math.floor(gy - reach);
   const n = Math.ceil(reach * 2 + 1) * WORK;
   const data = new Uint8Array(n * n * 4);
   const cos = Math.cos(angle * RAD), sin = Math.sin(angle * RAD);
-  // Keep the lit side of a shape facing up whichever way it points.
-  const up = cos >= 0 ? 1 : -1;
+  // Keep the lit side of a shape facing up whichever way it points, unless it has an edge.
+  const up = edge || (cos >= 0 ? 1 : -1);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const px = x0 + (x + 0.5) / WORK - gx, py = y0 + (y + 0.5) / WORK - gy;

@@ -4,8 +4,11 @@
 import { endTurnWithFacing } from './helpers.js';
 import { decideIntent } from './planner.js';
 
-/** Changes whenever the rules accept an intent, also one that gives an extra turn: that comes with a new shape. */
-const progress = (state) => `${state.turnCount}:${state.hasMoved}:${state.hasAttacked}:${state.getActiveUnit()?.class}`;
+/** Changes whenever the rules accept an intent, also one that gives an extra turn: that comes with a new shape or another unit. */
+const progress = (state) => {
+  const unit = state.getActiveUnit();
+  return `${state.turnCount}:${state.hasMoved}:${state.hasAttacked}:${unit?.id}:${unit?.class}`;
+};
 
 const THINK_MS = 350;
 const PAUSED_CHECK_MS = 200;

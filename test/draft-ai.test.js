@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { chooseClass } from '../src/ai/draft-ai.js';
-import { AI_DRAFT_CUSTOM_ORDER, byWinRate, CLASS_DRAFT_ROLE } from '../src/data/draft-config.js';
+import { AI_DRAFT_CUSTOM_ORDER, byWinRate } from '../src/data/draft-config.js';
 import { CLASS_KEYS, CLASSES } from '../src/data/classes.js';
 
 const pick = (preference, over = {}) => chooseClass({
@@ -22,7 +22,7 @@ describe('chooseClass', () => {
 
   it('balanced fills a missing role with its strongest hero', () => {
     const lineup = ['knight', 'berserker', 'samurai', 'lancer', 'paladin', 'hunter'];
-    const casters = byWinRate(CLASS_KEYS.filter((k) => CLASS_DRAFT_ROLE[k] === 'caster'));
+    const casters = byWinRate(CLASS_KEYS.filter((k) => CLASSES[k].role === 'caster'));
     expect(pick('balanced', { lineup, available: CLASS_KEYS.filter((k) => !lineup.includes(k)) })).toBe(casters[0]);
   });
 

@@ -34,25 +34,8 @@ export const DRAFT_STYLE_STATS = {
   caster: ['int', 'mp'],
 };
 
-/** Role buckets for balanced draft: each class appears in at most one. */
-export const BALANCED_ROLES = {
-  tank: ['knight', 'berserker', 'werewolf', 'ghoul', 'barbarian', 'shaman'],
-  melee: ['samurai', 'assassin', 'ninja', 'bandit', 'lancer'],
-  support: ['paladin', 'monk', 'blacksmith', 'exorcist', 'oracle'],
-  ranged: ['ranger', 'amazon', 'hunter', 'alchemist', 'cannibal'],
-  caster: ['mage', 'witch', 'vampire', 'necromancer'],
-};
-
+/** How many of each role a balanced army has, relative to one another. */
 export const BALANCED_RATIOS = { tank: 2, melee: 2, support: 1, ranged: 1, caster: 1 };
-
-/** classKey -> role bucket (for draft AI). */
-export const CLASS_DRAFT_ROLE = (() => {
-  const out = {};
-  for (const [role, list] of Object.entries(BALANCED_ROLES)) {
-    for (const ck of list) out[ck] = role;
-  }
-  return out;
-})();
 
 /** How roles are named and explained to players. */
 export const ROLE_LABELS = {

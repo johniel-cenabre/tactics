@@ -11,7 +11,7 @@ import { stageAims } from './objectives.js';
 import { PositionScorer } from './positions.js';
 import { mayPayHp } from './hp-rules.js';
 import { mayUseStatus } from './status-rules.js';
-import { inRange, listStrikes } from './strikes.js';
+import { bestChance, inRange, listStrikes } from './strikes.js';
 import {
   endTurnWithFacing, getReachableTiles, hpRatio,
   livingAllies, livingEnemies, moveIntent, skillIntent, turnsLeft,
@@ -102,6 +102,10 @@ function bestPlan(places, tiles, here, actions) {
       if (!action.reaches(tile)) continue;
       const { value, kills } = action.worth(tile);
       const fallen = kills ? action.target : null;
+      if (action.dies) { // no matter how it stands there
+        consider({ action, tile, value });
+        continue;
+      }
       if (tile === here) {
         // Acting first leaves the walk for afterwards.
         consider({ action, tile, value: value + bestPlace(places, tiles, fallen, action.healed).value });
@@ -138,19 +142,23 @@ function listActions(state, unit, aims, danger) {
     };
   });
   for (const skill of usableSkills(state, unit)) {
-    if (skill.target === 'enemy' || !mayPayHp(unit, skill)) continue;
+    if (skill.target === 'enemy') continue;
     for (const target of skill.target === 'ally' ? [unit, ...allies] : [unit]) {
       if (!mayUseStatus(state, unit, target, skill)) continue;
-      actions.push(supportAction(state, unit, target, skill, rounds, enemies));
+      if (skill.notSelf && target === unit) continue;
+      const chance = skill.effectKey === 'possess' ? bestChance(state, target) : null; // the ally gets to strike once more
+      if (!mayPayHp(unit, skill, () => !!chance?.surelyKills)) continue;
+      actions.push(supportAction(state, unit, target, skill, rounds, enemies, chance?.value ?? 0));
     }
   }
   return actions;
 }
 
-function supportAction(state, unit, target, skill, rounds, enemies) {
+/** @param {number} chance what the target gets to do because of it */
+function supportAction(state, unit, target, skill, rounds, enemies, chance) {
   const f = forecastSkill(unit, target, skill, rounds);
   const care = (hp, u) => hp * W.heal * (needsHealing(u) ? W.urgentHeal : 1);
-  let value = care(f.heal, target) + care(f.selfHeal - f.selfCost, unit) + f.status;
+  let value = care(f.heal, target) + care(f.selfHeal - f.selfCost, unit) + f.status + chance;
   if (skill.effectKey === 'reanimate') value += W.reanimate;
   if (skill.effectKey === 'rapid') value += Math.max(0, ...enemies.map((e) => { const a = forecastAttack(unit, e); return a.damage * a.chance; })) * 0.6;
   const urgent = (f.heal > 0 && needsHealing(target)) || (f.selfHeal > f.selfCost && needsHealing(unit));
@@ -158,6 +166,7 @@ function supportAction(state, unit, target, skill, rounds, enemies) {
     target,
     healed: f.selfHeal - f.selfCost,
     heals: f.heal > 0,
+    damages: chance > 0,
     urgent,
     topsUp: HEAL_KEYS.has(skill.effectKey) && !urgent, // nobody it mends is below half HP
     // Acting on yourself works from anywhere, so there is no reason to walk first.

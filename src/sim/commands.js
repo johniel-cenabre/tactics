@@ -12,12 +12,16 @@
 //   { type: 'endTurn',   unitId, facing? }
 //   { type: 'draftPick', classKey }
 //   { type: 'draftPlace', gx, gy }
+//   { type: 'timeUp',    classKey? }               (online only: the clock ran out)
+//
+// Online, every intent also carries `at`: the turn it was meant for (state.turnId()).
 
 import { getPath, hasLineOfSight } from '../world/grid.js';
+import { MAX_MISSED_TURNS } from '../config.js';
 import { facingToward, moveTiles } from './unit.js';
 import { computeStrikes, applyDamage } from './combat.js';
 import { getAvailableSkills, getSkillTargetTiles, applySkillEffect } from './skills.js';
-import { endTurn as simEndTurn, checkGameOver } from './turn.js';
+import { endTurn as simEndTurn, checkGameOver, forfeit } from './turn.js';
 import { buildInitiativeOrder, reanimateDeadUnit, handleUnitDeath } from './summon.js';
 import { tryCollectPowerup, spawnPowerup } from './powerups.js';
 import { pickClass as draftPickClass, placeUnit as draftPlaceUnit, getCurrentDraftPlayer } from './draft.js';
@@ -39,6 +43,12 @@ export class GameController {
 
     events.on('unitDied', ({ unit }) => {
       this._deathAnims.push(this._anim('animateDeath', unit));
+    });
+    events.on('unitDowned', ({ unit }) => {
+      this._deathAnims.push(this._anim('animateDeath', unit));
+    });
+    events.on('unitGotUp', ({ unit }) => {
+      this._deathAnims.push(this._anim('animateGetUp', unit));
     });
     events.on('powerupCheck', ({ unit }) => {
       if (unit && unit.hp > 0) tryCollectPowerup(this.ctx, unit);
@@ -83,19 +93,32 @@ export class GameController {
 
   /**
    * Serialize intents so animations never overlap. Returns a promise.
-   * @param {1|2} [sender] an online opponent, whose intents only count on their own turn
+   * @param {1|2} [sender] an online player, whose intents only count on their own turn
    */
   dispatch(intent, sender) {
-    const run = () => (sender == null || sender === this._playerToAct() ? this._apply(intent) : undefined);
+    const run = () => (this._isDue(intent, sender) ? this._apply(intent) : undefined);
     this._chain = this._chain.then(run, run);
     return this._chain;
   }
 
-  _playerToAct() {
+  /** Whether it is the sender's turn, and still the turn the intent was meant for. */
+  _isDue(intent, sender) {
+    return (sender == null || sender === this.playerToAct()) && (intent?.at == null || intent.at === this.state.turnId());
+  }
+
+  /** Resolves once everything dispatched so far has been carried out. */
+  get settled() {
+    return this._chain;
+  }
+
+  playerToAct() {
     return this.state.phase === 'draft' ? this.currentDraftPlayer : this.state.getActiveUnit()?.player;
   }
 
   async _apply(intent) {
+    if (intent?.type === 'timeUp') return this._timeUp(intent);
+    const player = this.playerToAct();
+    if (player) this.state.missedTurns[player] = 0;
     switch (intent?.type) {
       case 'move': return this._move(intent);
       case 'undoMove': return this._undoMove(intent);
@@ -114,7 +137,7 @@ export class GameController {
     const { state } = this;
     const unit = state.getUnitById(intent.unitId);
     if (!unit || unit.hp <= 0 || state.hasMoved) return;
-    if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
+    if (unit !== state.getActiveUnit()) return;
     const path = getPath(state.world, unit.x, unit.y, intent.toGx, intent.toGy, state.units, unit);
     if (!path || path.length <= 1 || path.length - 1 > moveTiles(unit)) return;
     if (state.getUnitAtTile(intent.toGx, intent.toGy)) return;
@@ -154,7 +177,7 @@ export class GameController {
     const last = state.lastMove;
     const unit = state.getUnitById(intent.unitId);
     if (!unit || !last || last.unitId !== unit.id || state.hasAttacked) return;
-    if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
+    if (unit !== state.getActiveUnit()) return;
     const from = { gx: unit.x, gy: unit.y };
     unit.x = last.gx;
     unit.y = last.gy;
@@ -171,7 +194,7 @@ export class GameController {
     const unit = state.getUnitById(intent.unitId);
     const target = state.getUnitById(intent.targetId);
     if (!unit || unit.hp <= 0 || !target || target.hp <= 0 || state.hasAttacked) return;
-    if (unit.id !== state.initiativeOrder[state.currentTurnIndex] || !this._canAttack(unit, target)) return;
+    if (unit !== state.getActiveUnit() || !this._canAttack(unit, target)) return;
 
     // Turn to face the target before striking (the victim's own facing decides flanking).
     unit.facing = facingToward(unit.x, unit.y, target.x, target.y) || unit.facing;
@@ -194,7 +217,7 @@ export class GameController {
     const { state } = this;
     const unit = state.getUnitById(intent.unitId);
     if (!unit || unit.hp <= 0 || state.hasAttacked) return;
-    if (unit.id !== state.initiativeOrder[state.currentTurnIndex]) return;
+    if (unit !== state.getActiveUnit()) return;
 
     const skills = getAvailableSkills(state, unit);
     const skill = skills[intent.skillIndex];
@@ -205,7 +228,8 @@ export class GameController {
     if (target.x !== unit.x || target.y !== unit.y) {
       unit.facing = facingToward(unit.x, unit.y, target.x, target.y) || unit.facing;
     }
-    unit.mp = Math.max(0, unit.mp - (skill.cost || 0));
+    const payer = skill.lender ?? unit;
+    payer.mp = Math.max(0, payer.mp - (skill.cost || 0));
     state.hasAttacked = true;
     state.lastMove = null;
     this.events.emit('unitSkill', { unit, target, skill });
@@ -217,6 +241,7 @@ export class GameController {
       applied = true;
       applySkillEffect(this.ctx, unit, target, skill, {
         reanimate: (summoner, corpse) => reanimateDeadUnit(this.ctx, summoner, corpse),
+        possess: (ally) => this._possess(unit, ally),
       });
     };
     await this._anim('animateSkill', unit, target, skill, apply);
@@ -229,8 +254,8 @@ export class GameController {
   async _endTurn(intent) {
     const { state } = this;
     if (state.phase !== 'playing') return;
-    if (intent.unitId != null && intent.unitId !== state.initiativeOrder[state.currentTurnIndex]) return;
     const unit = state.getActiveUnit();
+    if (intent.unitId != null && intent.unitId !== unit?.id) return;
     const { dx, dy } = intent.facing ?? {};
     if (unit && [dx, dy].every((d) => [-1, 0, 1].includes(d)) && (dx || dy)) {
       unit.facing = { dx, dy };
@@ -239,8 +264,26 @@ export class GameController {
     await this._doEndTurn();
   }
 
+  /** The ally acts at once, in the caster's turn, as if it were their own. */
+  _possess(unit, ally) {
+    const { state } = this;
+    state.possession = { unitId: ally.id, by: unit.id, hasMoved: state.hasMoved };
+    Object.assign(state, { hasMoved: false, hasAttacked: false, lastMove: null });
+    this.events.emit('controlPassed', { unit: ally });
+  }
+
+  /** The possessed ally is done: back to the caster, who may still walk if they had not. */
+  async _returnControl() {
+    const { state } = this, { by, hasMoved } = state.possession;
+    const unit = state.getUnitById(by);
+    Object.assign(state, { possession: null, hasMoved, hasAttacked: true, lastMove: null });
+    this.events.emit('controlPassed', { unit });
+    await this._finishAction(unit);
+  }
+
   async _doEndTurn() {
     const { state } = this;
+    if (state.possession) return this._returnControl();
     const turnPayload = simEndTurn(this.ctx);
     await this._resolveDeathsAndCheckGameOver();
     if (state.phase !== 'playing') return;
@@ -272,6 +315,23 @@ export class GameController {
     }
   }
 
+  /** Out of time: the hero's turn ends as it stands, or the draft goes on without the player. */
+  async _timeUp({ classKey }) {
+    const { state } = this, { draft, missedTurns } = state;
+    const player = this.playerToAct(), drafting = state.phase === 'draft';
+    if (!player || state.phase === 'gameover') return;
+    if (drafting ? !draft.pendingClassKey : !state.hasMoved && !state.hasAttacked && !state.possession) missedTurns[player]++;
+    this.events.emit('timeUp', { player, missed: missedTurns[player] });
+    if (missedTurns[player] >= MAX_MISSED_TURNS) return forfeit(this.ctx, player);
+    if (!drafting) {
+      state.possession = null;
+      return this._doEndTurn();
+    }
+    if (!draft.pendingClassKey) draftPickClass(this.ctx, classKey);
+    const [nearest] = draft.placementTiles;
+    if (nearest) draftPlaceUnit(this.ctx, nearest.gx, nearest.gy);
+  }
+
   // --- Draft intents ---
 
   _draftPick(intent) {
@@ -291,6 +351,7 @@ export class GameController {
     state.turnCount = 0;
     state.round = 1;
     state.lastMove = null;
+    state.possession = null;
     state.initiativeOrder = buildInitiativeOrder(state);
     state.currentTurnIndex = 0;
     state.hasMoved = false;

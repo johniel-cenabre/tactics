@@ -37,6 +37,11 @@ export class GameState {
     this.currentTurnIndex = 0;
     this.hasMoved = false;
     this.hasAttacked = false;
+    /**
+     * While somebody under Possess acts in the turn of the unit that took them over.
+     * @type {{ unitId: number, by: number, hasMoved: boolean }|null} `hasMoved`: whether that one had walked
+     */
+    this.possession = null;
     /** Where the active unit came from, while its move can still be taken back. */
     this.lastMove = null;
 
@@ -59,6 +64,8 @@ export class GameState {
     // Online sub-state
     this.localPlayerNumber = 1;
     this.playerNames = { 1: 'Player 1', 2: 'Player 2' };
+    /** Turns or draft picks in a row each player let go by untouched. */
+    this.missedTurns = { 1: 0, 2: 0 };
 
     // CPU strength and draft preference (mode-select controlled)
     this.aiDifficulty = DEFAULT_AI_DIFFICULTY;
@@ -143,10 +150,20 @@ export class GameState {
     return Math.ceil(turns / Math.max(1, this.getLivingUnits().length));
   }
 
-  getActiveUnit() {
+  /** The unit whose turn it is. */
+  getTurnUnit() {
     if (!this.initiativeOrder.length) return null;
-    const id = this.initiativeOrder[this.currentTurnIndex];
-    return this.getUnitById(id);
+    return this.getUnitById(this.initiativeOrder[this.currentTurnIndex]);
+  }
+
+  /** The unit to act now: whose turn it is, or whom it has possessed. */
+  getActiveUnit() {
+    return this.possession ? this.getUnitById(this.possession.unitId) : this.getTurnUnit();
+  }
+
+  /** Names the current turn or draft pick, to tell an intent meant for it from a late one. */
+  turnId() {
+    return this.phase === 'draft' ? `pick ${this.draft.pickIndex}` : `turn ${this.turnCount}`;
   }
 
   /** Whether the local human controls the current turn (mode-aware). */

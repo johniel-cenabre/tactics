@@ -5,7 +5,7 @@
 
 import { CLASS_KEYS, CLASSES } from '../data/classes.js';
 import {
-  AI_DRAFT_CUSTOM_ORDER, byWinRate, CLASS_DRAFT_ROLE, DRAFT_STYLE_STATS, getBalancedTargets,
+  AI_DRAFT_CUSTOM_ORDER, byWinRate, DRAFT_STYLE_STATS, getBalancedTargets,
 } from '../data/draft-config.js';
 import { AI_DIFFICULTY, DEFAULT_AI_DIFFICULTY } from '../data/ai-config.js';
 import { getCurrentDraftPlayer } from '../sim/draft.js';
@@ -70,17 +70,25 @@ export class DraftAI {
   }
 
   _pickClass(player) {
-    const { draft, units, settings, rng, aiDifficulty, aiDraftPreference } = this.state;
+    const { rng, aiDifficulty, aiDraftPreference } = this.state;
     let preference = aiDraftPreference || 'auto';
     if (preference === 'auto') preference = (AI_DIFFICULTY[aiDifficulty] ?? AI_DIFFICULTY[DEFAULT_AI_DIFFICULTY]).draft;
-    return chooseClass({
-      preference,
-      available: CLASS_KEYS.filter((k) => draft.availableClasses.has(k)),
-      lineup: units.filter((u) => u.player === player).map((u) => u.class),
-      lineupSize: settings.draftPicksPerPlayer,
-      rng,
-    });
+    return chooseClass({ preference, ...draftOptions(this.state, player), rng });
   }
+}
+
+/** What a player can still draft, and what they have. */
+function draftOptions({ draft, units, settings }, player) {
+  return {
+    available: CLASS_KEYS.filter((k) => draft.availableClasses.has(k)),
+    lineup: units.filter((u) => u.player === player).map((u) => u.class),
+    lineupSize: settings.draftPicksPerPlayer,
+  };
+}
+
+/** The class for an online player who ran out of time. Both games have to agree on it, so chance plays no part. */
+export function standInPick(state) {
+  return chooseClass({ preference: 'balanced', ...draftOptions(state, getCurrentDraftPlayer(state)) });
 }
 
 /**
@@ -116,8 +124,8 @@ function bestSuited(available, [first, second]) {
 function mostNeeded(available, lineup, lineupSize) {
   const targets = getBalancedTargets(lineupSize);
   const lack = (k) => {
-    const role = CLASS_DRAFT_ROLE[k];
-    return Math.max(0, (targets[role] ?? 0) - lineup.filter((l) => CLASS_DRAFT_ROLE[l] === role).length);
+    const { role } = CLASSES[k];
+    return Math.max(0, (targets[role] ?? 0) - lineup.filter((l) => CLASSES[l].role === role).length);
   };
   const most = Math.max(...available.map(lack));
   return available.filter((k) => lack(k) === most);

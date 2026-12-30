@@ -1,9 +1,12 @@
 // Story-mode objective evaluation. Pure: reads state.story + units/turnCount.
 
 import { getEnemyBaseTiles } from '../world/worldgen.js';
+import { centerStanding } from './center.js';
+import { isInFight } from './unit.js';
 
-function anyAlive(state, player) {
-  return state.units.some((u) => u.player === player && u.hp > 0);
+/** Whether a player still has anybody in the fight. */
+export function isStanding(state, player) {
+  return state.units.some((u) => u.player === player && isInFight(u));
 }
 
 export function findByTag(state, tag) {
@@ -25,7 +28,7 @@ export function resolveReachTiles(state, obj) {
 }
 
 function winEliminate(state) {
-  return !anyAlive(state, 2);
+  return !isStanding(state, 2);
 }
 
 function winBoss(state, obj) {
@@ -54,6 +57,16 @@ function winReach(state, obj) {
   return candidates.some((u) => isOnTile(u, tiles));
 }
 
+/** Whether the center decides a stage, as it does an ordinary battle. */
+export function holdsCenter(story) {
+  return !!story?.objectives?.win?.some((w) => w.type === 'hold');
+}
+
+/** Holding the center when time runs out, or leaving nobody to fight over it. */
+function winHold(state) {
+  return winEliminate(state) || (state.turnCount >= state.settings.maxTurns && centerStanding(state).winner === 1);
+}
+
 function checkWinEntry(state, obj) {
   if (!obj || !obj.type) return false;
   switch (obj.type) {
@@ -61,6 +74,7 @@ function checkWinEntry(state, obj) {
     case 'boss': return winBoss(state, obj);
     case 'survive': return winSurvive(state, obj);
     case 'reach': return winReach(state, obj);
+    case 'hold': return winHold(state);
     default: return false;
   }
 }
@@ -80,7 +94,7 @@ export function evaluateStory(state) {
   const objectives = story.objectives || { win: [{ type: 'eliminate' }], lose: [] };
 
   // Lose conditions first.
-  if (!anyAlive(state, 1)) {
+  if (!isStanding(state, 1)) {
     return { outcome: 'lose', title: 'Defeat — your army has fallen.' };
   }
   for (const l of objectives.lose || []) {
@@ -104,10 +118,17 @@ export function storyObjectiveProgress(state) {
   const objectives = story.objectives || {};
   const lines = [];
 
+  const alive = state.units.filter((u) => u.player === 2 && isInFight(u)).length;
+
   for (const w of objectives.win || []) {
     if (w.type === 'eliminate') {
-      const alive = state.units.filter((u) => u.player === 2 && u.hp > 0).length;
       lines.push({ text: `Defeat all enemies (${alive} remaining)`, done: alive === 0 });
+    } else if (w.type === 'hold') {
+      const { onCenter } = centerStanding(state);
+      lines.push(
+        { text: `Hold the center when time runs out (you ${onCenter[1]}, enemy ${onCenter[2]})`, done: onCenter[1] > onCenter[2] },
+        { text: `Or defeat all enemies (${alive} remaining)`, done: alive === 0 },
+      );
     } else if (w.type === 'boss') {
       const boss = findByTag(state, w.tag || 'boss');
       const dead = !boss || boss.hp <= 0;

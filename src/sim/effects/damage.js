@@ -2,6 +2,8 @@
 // original game. `ctx.damage(victim, d, { heal, spell })` centralizes the hit
 // roll, floating text, vodoo mirror, and death handling.
 
+import { enemiesAround } from '../blast.js';
+
 export const damageEffects = {
   arcaneBolt(ctx) {
     const { u, t, getEff } = ctx;
@@ -46,7 +48,7 @@ export const damageEffects = {
     const dMp = Math.min(t.mp, Math.max(1, Math.ceil(getEff(u, 'int') * 0.4 - armor)));
     ctx.damage(t, dHp, { spell: true });
     ctx.damage(u, dHp, { heal: true });
-    t.mp -= dMp;
+    t.mp = Math.max(0, t.mp - dMp); // the damage may have come off MP already
     u.mp = Math.min(u.maxMp, u.mp + dMp);
     ctx.statText(u.x, u.y, `+${dHp} HP and +${dMp} MP`, true);
     ctx.statText(t.x, t.y, `-${dHp} HP and -${dMp} MP`, false);
@@ -135,5 +137,36 @@ export const damageEffects = {
     if (!ctx.damage(t, d)) return;
     ctx.debuff(t, { agi: d }, 3);
     ctx.statText(t.x, t.y, `-${d} AGI`, false);
+  },
+
+  unholyLight(ctx) {
+    const { u, t, getEff } = ctx;
+    if (!t) return;
+    const d = Math.max(1, Math.ceil(getEff(u, 'int') * 0.8 + getEff(u, 'luk') * 0.5 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.3)));
+    ctx.damage(t, d, { spell: true });
+    const mp = Math.min(t.mp, d);
+    t.mp -= mp;
+    if (mp) ctx.statText(t.x, t.y, `-${mp} MP`, false);
+  },
+
+  /** `lender` is the Demon behind the possessed ally: the fire is hers. */
+  hellFire(ctx) {
+    const { u, t, getEff, lender = u } = ctx;
+    if (!t) return;
+    const d = Math.max(1, Math.ceil(getEff(lender, 'int') * 1.5 - (getEff(t, 'int') * 0.2 + getEff(t, 'luk') * 0.1)));
+    ctx.damage(t, d, { spell: true });
+    const burn = Math.max(1, Math.ceil(getEff(lender, 'luk') * 0.8 - getEff(t, 'luk') * 0.1));
+    ctx.debuff(t, { poison: burn }, 2);
+    ctx.statText(t.x, t.y, `${burn} burn for 2 turns`, false);
+  },
+
+  repent(ctx) {
+    const { u, state, skill, getEff } = ctx;
+    const power = (u.hp + u.mp) * 0.5;
+    for (const foe of enemiesAround(state.units, u, skill.radius)) {
+      ctx.damage(foe, Math.max(1, Math.floor(power - (getEff(foe, 'int') * 0.2 + getEff(foe, 'luk') * 0.1))), { spell: true });
+    }
+    u.mp = 0;
+    ctx.damage(u, u.hp, { selfCost: true });
   },
 };

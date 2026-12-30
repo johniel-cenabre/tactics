@@ -46,6 +46,12 @@ export function turnLimit(armySize, standard = DEFAULT_SETTINGS.maxTurns) {
   return standard + Math.max(0, armySize - DEFAULT_SETTINGS.draftPicksPerPlayer) * TURNS_PER_EXTRA_UNIT;
 }
 
+/** Online play: how long a player has for one hero's turn and for one draft pick. */
+export const ONLINE_TURN_SECONDS = 45;
+export const ONLINE_PICK_SECONDS = 30;
+/** Letting this many turns or picks in a row go by untouched loses the match. */
+export const MAX_MISSED_TURNS = 3;
+
 export const DEV_MODE =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' ||

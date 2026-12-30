@@ -44,6 +44,7 @@ export function describeObjectives(objectives, units = 0) {
     if (w.type === 'eliminate') lines.push('Defeat all enemies');
     else if (w.type === 'boss') lines.push('Defeat the boss');
     else if (w.type === 'survive') lines.push(units ? `Survive about ${Math.ceil(w.turns / units)} rounds` : 'Survive until time runs out');
+    else if (w.type === 'hold') lines.push('Hold the center when time runs out, or defeat all enemies');
     else if (w.type === 'reach') {
       if (w.unitTag) lines.push(`Escort ${w.unitTag} to the objective`);
       else if (w.target === 'enemyBase') lines.push('Reach the enemy base');
@@ -64,7 +65,7 @@ export const STAGES = [
   {
     id: 'river-walk',
     name: 'River Walk',
-    description: 'Draft a small squad and clear the bandits holding the western camp.',
+    description: 'Draft a small squad and hold the only crossing against the bandits of the western camp.',
     map: riverWalk,
     maxPlayerUnits: 4,
     classPool: {
@@ -72,7 +73,7 @@ export const STAGES = [
     },
     maxTurns: 90,
     objectives: {
-      win: [{ type: 'eliminate' }],
+      win: [{ type: 'hold' }],
       lose: [],
     },
   },
@@ -96,11 +97,11 @@ export const STAGES = [
     name: 'Ashen Woods',
     description: 'A bandit warlord hides in the burnt forest. Cut through the trees and take his head.',
     map: ashenWoods,
-    maxPlayerUnits: 4,
+    maxPlayerUnits: 5,
     classPool: {
       allow: ['knight', 'monk', 'lancer', 'hunter', 'assassin', 'samurai', 'werewolf', 'ranger'],
     },
-    maxTurns: 65,
+    maxTurns: 72,
     objectives: {
       win: [{ type: 'boss', tag: 'boss' }],
       lose: [],
@@ -154,17 +155,17 @@ export const STAGES = [
   {
     id: 'warlords-gate',
     name: "Warlord's Gate",
-    description: 'Storm the fortress gate. Slay the warlord and leave none of his guard standing.',
+    description: 'Storm the fortress. Slay the warlord and hold the ground before his gate.',
     map: warlordsGate,
-    maxPlayerUnits: 6,
+    maxPlayerUnits: 7,
     classPool: {
       allow: ['knight', 'mage', 'monk', 'lancer', 'hunter', 'assassin', 'paladin', 'samurai', 'ranger', 'ninja'],
     },
-    maxTurns: 75,
+    maxTurns: 105,
     objectives: {
       win: [
         { type: 'boss', tag: 'boss' },
-        { type: 'eliminate' },
+        { type: 'hold' },
       ],
       lose: [],
     },
@@ -209,9 +210,9 @@ export const STAGES = [
     name: 'The Iron Throne',
     description: 'The last army guards the necromancer king. Destroy them all and end his reign.',
     map: ironThrone,
-    maxPlayerUnits: 7,
+    maxPlayerUnits: 8,
     classPool: {},
-    maxTurns: 130,
+    maxTurns: 182,
     objectives: {
       win: [
         { type: 'eliminate' },

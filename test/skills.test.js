@@ -79,7 +79,7 @@ describe('skill effects', () => {
     for (const skill of Object.values(CLASS_SKILLS).flat()) {
       const caster = unit({ hp: 20 });
       const target = skill.target === 'self' ? caster : unit({ id: 2, player: skill.target === 'ally' ? 1 : 2, x: 1 });
-      expect([skill.name, forecastSkill(caster, target, skill).selfCost]).toEqual([skill.name, skill.hpCost ?? 0]);
+      expect([skill.name, forecastSkill(caster, target, skill).selfCost]).toEqual([skill.name, skill.allIn ? caster.hp : skill.hpCost ?? 0]);
     }
   });
 

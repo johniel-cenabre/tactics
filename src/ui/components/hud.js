@@ -9,6 +9,7 @@ import { play, SPRING, trackMoves } from '../motion.js';
 import { classPortrait } from './class-portrait.js';
 import { rallyStatus } from './rally.js';
 import { crest } from './status.js';
+import './turn-timer.js';
 
 const LAST_ROUNDS = 3;
 
@@ -66,9 +67,9 @@ class Hud extends SignalWatcher(LitElement) {
     return html`
       <section class="panel hud-order" aria-label="Turn order">
         <ol>
-          ${repeat(s.turnOrder, (u) => u.id, (u, i) => html`
-            <li data-id=${u.id} class="order-unit player-${u.player} ${i === 0 ? 'now' : ''} ${u.low ? 'low' : ''}"
-              aria-label="${u.name}, ${u.player === 1 ? 'blue' : 'red'}${i === 0 ? ', acting now' : ''}">
+          ${repeat(s.turnOrder, (u) => u.id, (u) => html`
+            <li data-id=${u.id} class="order-unit player-${u.player} ${u.active ? 'now' : ''} ${u.low ? 'low' : ''}"
+              aria-label="${u.name}, ${u.player === 1 ? 'blue' : 'red'}${u.active ? ', acting now' : ''}">
               ${classPortrait(u.class)}${crest(u.player)}
             </li>`)}
         </ol>
@@ -76,6 +77,7 @@ class Hud extends SignalWatcher(LitElement) {
           <strong>Round ${s.round}</strong>
           <span>${left === 1 ? html`Last<span class="wide"> round</span>` : html`${left} <span class="wide">rounds </span>left`}</span>
         </p>
+        <turn-timer></turn-timer>
       </section>`;
   }
 

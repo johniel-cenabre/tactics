@@ -10,8 +10,10 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { packShelves, Canvas } from './atlas.mjs';
+import { packShelves, unionBounds, Canvas } from './atlas.mjs';
 import { enhance, HD } from './hd.mjs';
+import { CANVAS } from './lpc.mjs';
+import { thrownBranch } from './creatures.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TAU = Math.PI * 2;
@@ -239,6 +241,13 @@ const gem = () => {
   return c;
 };
 
+/** The treant's branch, cut out of its canvas. */
+const thrown = () => {
+  const px = thrownBranch(), box = unionBounds([px], CANVAS * HD), c = new Canvas(box.w, box.h);
+  c.blit(px, CANVAS * HD, box.x, box.y, box.w, box.h, 0, 0);
+  return c;
+};
+
 const FX = {
   slash: frames(7, slash), claw: frames(6, claw), hit: frames(6, hit), stab: frames(6, stab),
   ripple: frames(6, ripple), sigil: [sigil()], orb: [0, 1, 2, 3].map(orb), twinkle: frames(5, twinkle),
@@ -248,6 +257,7 @@ const FX = {
     const width = Math.max(...rows.map((r) => r.length));
     return enhance(item(rows.map((r) => r.padEnd(width, '.')), PALETTE), { melt: { radius: 2, range: 26 } });
   })])),
+  branch: [thrown()],
 };
 
 const PAD = 2 * HD;

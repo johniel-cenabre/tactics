@@ -6,6 +6,9 @@
 //   level (unlock), effectKey (dispatch key),
 //   hpCost? (HP the caster pays, to the last if need be: the skill list warns the player,
 //   and only the CPU holds back, see ai/hp-rules.js)
+//   allIn? (costs all HP and MP), radius? (hits every enemy this many tiles around the caster),
+//   notSelf? (an ally skill for somebody else), possessed? (only for an ally under Possess,
+//   who casts it with the level and MP of the one who took them over)
 //
 // Turns in a description are the unit's own turns after the cast: the duration given in
 // sim/effects/, or one less on the caster, who also uses up the turn of the cast.
@@ -110,6 +113,22 @@ export const CLASS_SKILLS = {
   amazon: [
     { name: 'Skewer', description: 'Deal DEX-based damage, and lower AGI by the same amount for 3 turns', cost: 4, target: 'enemy', range: 3, level: 2, effectKey: 'skewer' },
     { name: 'Rapid', description: 'Double attack for 1 turn', cost: 5, target: 'self', range: 0, level: 3, effectKey: 'rapid' },
+  ],
+  gladiator: [
+    { name: 'Charge', description: 'Halve your VIT and add as much to your STR until the end of your next turn', cost: 0, target: 'self', range: 0, level: 2, effectKey: 'charge' },
+    { name: 'Endure', description: 'For 3 turns, if you fall you get up again on your next turn with 1 HP', cost: 4, target: 'self', range: 0, level: 3, effectKey: 'endure' },
+  ],
+  druid: [
+    { name: 'Link', description: 'For 5 turns, take 40% of the damage an ally would take. Works for several allies at once', cost: 4, target: 'ally', notSelf: true, range: 4, level: 2, effectKey: 'link' },
+    { name: 'Bear Form', description: 'Turn into a bear for 3 turns and regain HP each turn based on your MP. Linked allies regain half as much', cost: 7, target: 'self', range: 0, level: 3, effectKey: 'bearForm' },
+  ],
+  demon: [
+    { name: 'Possess', description: 'Take control of an ally, who moves and acts right away, for -3 HP', cost: 3, hpCost: 3, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
+    { name: 'Hell Fire', description: 'Only for an ally under Possess, with your MP: deal damage based on your INT, and burn for 2 turns based on your LUK', cost: 3, target: 'enemy', possessed: true, range: 1, level: 2, effectKey: 'hellFire' },
+  ],
+  fallen: [
+    { name: 'Unholy Light', description: 'Deal INT+LUK-based damage to both HP and MP', cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'unholyLight' },
+    { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 3 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 3, level: 2, effectKey: 'repent' },
   ],
 };
 

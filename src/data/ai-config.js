@@ -34,6 +34,7 @@ export const AI_WEIGHTS = {
   heal: 0.9,
   urgentHeal: 1.5,     // multiplier when the patient is below half HP
   reanimate: 14,
+  sacrifice: 6,        // giving the unit's own life, when little of it is left
   levelUp: 14,         // ending the turn on the tile that grants the next level
   approach: 2.6,       // per turn of walking left to that tile
   engage: 1.5,         // per turn of walking left until an enemy is in reach

@@ -8,7 +8,7 @@ import { strikesTwice } from '../sim/temp-effects.js';
 import { forecastSkill, usableSkills } from './forecast.js';
 import { mayPayHp } from './hp-rules.js';
 import { mayUseStatus, stolenFrom } from './status-rules.js';
-import { bestStrike, listStrikes } from './strikes.js';
+import { bestChance, bestStrike, listStrikes } from './strikes.js';
 import {
   HEAL_HP_RATIO_THRESHOLD, HEAL_KEYS, BUFF_KEYS, DEBUFF_KEYS, PERMANENT_DEBUFF_KEYS, SUMMON_KEYS,
   attemptMoveWithinAttackRange, bestKiteTile, bestRetreatTowardAlliesTile, centerAndBaseTiles,
@@ -40,7 +40,7 @@ function useOnBest(state, unit, skills, isWorthIt, gain = () => 0) {
 }
 
 function raiseFallen(state, unit, skills) {
-  const fallen = state.units.some((u) => u.hp <= 0 && !u.isReanimated);
+  const fallen = state.units.some((u) => u.hp <= 0 && !u.downed && !u.isReanimated);
   return skills.length && fallen ? skillIntent(unit, skills[0].index, unit) : null;
 }
 
@@ -56,6 +56,15 @@ function useBuff(state, unit, skills) {
   return null;
 }
 
+/** Let the ally with the best chance strike again, if that beats what the unit could do itself. */
+function giveTurn(state, unit, skill, own) {
+  const [best] = getSkillUnits(state, unit, skill)
+    .map((ally) => ({ ally, chance: bestChance(state, ally) }))
+    .filter(({ chance }) => chance.value > own + skill.hpCost && mayPayHp(unit, skill, () => chance.surelyKills))
+    .sort((a, b) => b.chance.value - a.chance.value);
+  return best ? skillIntent(unit, skill.index, best.ally) : null;
+}
+
 /** The skill to use from here, by habit: with a kill within reach, only damage counts. */
 function pickSkill(state, unit, { here, strikes, hasLowHpEnemyInRange, hasLowHpEnemyReachable }) {
   // A damage skill only if nothing else is worth more, the basic attack included.
@@ -63,10 +72,12 @@ function pickSkill(state, unit, { here, strikes, hasLowHpEnemyInRange, hasLowHpE
     const best = bestStrike(strikes, here);
     return best?.skill ? best.intent() : null;
   };
-  if (hasLowHpEnemyInRange || (!state.hasMoved && hasLowHpEnemyReachable)) return damage();
-
   // Skills whose HP cost could pay off with a kill are among the strikes.
-  const usable = usableSkills(state, unit).filter((s) => mayPayHp(unit, s));
+  const skills = usableSkills(state, unit), usable = skills.filter((s) => mayPayHp(unit, s));
+  const possess = skills.find((s) => s.effectKey === 'possess');
+  const again = possess && giveTurn(state, unit, possess, bestStrike(strikes, here)?.worth(here).value ?? 0);
+  if (again) return again;
+  if (hasLowHpEnemyInRange || (!state.hasMoved && hasLowHpEnemyReachable)) return damage();
   const those = (keys) => usable.filter((s) => keys.has(s.effectKey));
   return useOnBest(state, unit, those(HEAL_KEYS), (t) => hpRatio(t) < HEAL_HP_RATIO_THRESHOLD)
     ?? raiseFallen(state, unit, those(SUMMON_KEYS))
@@ -212,6 +223,8 @@ export function decidePlayingIntent(state, unit) {
   // Secure a kill with a basic attack or life steal before anything else.
   const finisher = bestStrike(strikes.filter((s) => (!s.skill || s.healed > 0) && s.worth(here).kills), here);
   if (finisher) return finisher.intent();
+  const { spot } = strikes.find((s) => s.dies) ?? {};
+  if (spot) return isOn(here, [spot]) ? strikes.find((s) => s.dies).intent() : moveIntent(unit, spot.gx, spot.gy);
   return (!ctx.skipSkills && pickSkill(state, unit, ctx))
     || attackFromHere(state, ctx)
     || (!state.hasMoved && moveBeforeActing(state, unit, ctx))

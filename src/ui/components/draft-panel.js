@@ -6,9 +6,10 @@ import { describeCost } from '../describe-action.js';
 import { icon } from '../icons.js';
 import { CLASSES } from '../../data/classes.js';
 import { CLASS_SKILLS } from '../../data/skills.js';
-import { CLASS_DRAFT_ROLE, ROLE_LABELS } from '../../data/draft-config.js';
+import { ROLE_LABELS } from '../../data/draft-config.js';
 import { classPortrait } from './class-portrait.js';
 import { crest } from './status.js';
+import './turn-timer.js';
 
 const STATS = [['HP', 'hp'], ['MP', 'mp'], ['STR', 'str'], ['AGI', 'agi'], ['VIT', 'vit'], ['DEX', 'dex'], ['LUK', 'luk'], ['INT', 'int'], ['Range', 'range']];
 
@@ -35,7 +36,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
 
   _teamName(s, player) {
     if (s.gameMode === 'pvp' || s.gameMode === 'cvcpu') return player === 1 ? 'Blue army' : 'Red army';
-    return player === 1 ? 'Your army' : 'Enemy army';
+    return s.draft.yours[player] ? 'Your army' : 'Enemy army';
   }
 
   _team(s, d, player) {
@@ -58,12 +59,12 @@ class DraftPanel extends SignalWatcher(LitElement) {
   }
 
   _roleTag(classKey) {
-    const role = CLASS_DRAFT_ROLE[classKey];
-    return role ? html`<span class="role role-${role}">${icon(role)}${ROLE_LABELS[role].name}</span>` : '';
+    const { role } = CLASSES[classKey];
+    return html`<span class="role role-${role}">${icon(role)}${ROLE_LABELS[role].name}</span>`;
   }
 
   _details(classKey, d) {
-    const c = CLASSES[classKey], role = ROLE_LABELS[CLASS_DRAFT_ROLE[classKey]];
+    const c = CLASSES[classKey];
     return html`
       <section class="draft-details" aria-live="polite" aria-label="${c.name} details">
         <header>
@@ -71,7 +72,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
           <div>
             <h2 class="title">${c.name}</h2>
             ${this._roleTag(classKey)}
-            <p>${role?.hint}</p>
+            <p>${ROLE_LABELS[c.role].hint}</p>
           </div>
         </header>
         <dl class="stats">${STATS.map(([label, key]) => html`<div><dt>${label}</dt><dd>${c[key]}</dd></div>`)}</dl>
@@ -84,9 +85,9 @@ class DraftPanel extends SignalWatcher(LitElement) {
   }
 
   _picker(s, d) {
-    const roles = Object.keys(ROLE_LABELS).filter((r) => d.availableClasses.some((k) => CLASS_DRAFT_ROLE[k] === r));
+    const roles = Object.keys(ROLE_LABELS).filter((r) => d.availableClasses.some((k) => CLASSES[k].role === r));
     const role = roles.includes(this._role) ? this._role : null;
-    const classes = d.availableClasses.filter((k) => !role || CLASS_DRAFT_ROLE[k] === role);
+    const classes = d.availableClasses.filter((k) => !role || CLASSES[k].role === role);
     const selected = d.availableClasses.includes(this._selected) ? this._selected : classes[0];
     const heading = d.isHumanTurn
       ? `${s.gameMode === 'pvp' ? `${this._teamName(s, d.player)}: c` : 'C'}hoose unit ${d.pickCount} of ${d.picksPerPlayer}`
@@ -96,6 +97,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
         ${this._teams(s, d)}
         <div class="draft-head">
           <h1 class="title" aria-live="polite">${heading}</h1>
+          <turn-timer></turn-timer>
           <div class="segments" role="group" aria-label="Show">
             <button type="button" aria-pressed=${!role} @click=${() => this._set({ _role: null })}>All</button>
             ${roles.map((r) => html`<button type="button" aria-pressed=${role === r} @click=${() => this._set({ _role: r, _selected: null })}>${ROLE_LABELS[r].name}</button>`)}
@@ -108,7 +110,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
                 @click=${() => this._set({ _selected: k })} @dblclick=${() => d.isHumanTurn && this._confirm(k)}>
                 ${classPortrait(k)}
                 <span class="draft-card-name">${CLASSES[k].name}</span>
-                <span class="draft-card-role" title=${ROLE_LABELS[CLASS_DRAFT_ROLE[k]]?.name}>${icon(CLASS_DRAFT_ROLE[k])}</span>
+                <span class="draft-card-role" title=${ROLE_LABELS[CLASSES[k].role].name}>${icon(CLASSES[k].role)}</span>
               </button>`)}
           </div>
           ${selected ? keyed(selected, this._details(selected, d)) : ''}
@@ -122,6 +124,7 @@ class DraftPanel extends SignalWatcher(LitElement) {
       <section class="panel draft-placement">
         ${this._teams(s, d)}
         <p role="status">${d.isHumanTurn ? html`Place <strong>${name}</strong> on one of the green tiles.` : html`The enemy is placing <strong>${name}</strong>…`}</p>
+        <turn-timer></turn-timer>
       </section>`;
   }
 

@@ -53,7 +53,17 @@ export function recordMatch({ state, bus }) {
     if (by.skill) skillOf(by).healing += amount;
   }
 
-  /** Changes the rules make without naming a source: poison, Vodoo, healing over time. */
+  /** Who a lasting effect on a unit comes from. Bear Form also reaches everybody linked to the Druid. */
+  const sourceOf = (unit, { effectKey }) => lasting.get(`${unit.id}:${effectKey}`)
+    ?? { ...lasting.get(`${unit.id}:link`), skill: effectKey };
+
+  /** Split an amount over the effects that caused it, by how much each of them does. */
+  function share(unit, effects, key, amount, credit) {
+    const total = effects.reduce((sum, e) => sum + (e[key] ?? 0), 0);
+    for (const e of effects) if (e[key]) credit(sourceOf(unit, e), (amount * e[key]) / total);
+  }
+
+  /** Changes the rules make without naming a source: poison, Vodoo, Link, healing over time. */
   function settle(unit) {
     const change = wounds.get(unit.id) - (unit.maxHp - unit.hp);
     const kind = announced;
@@ -61,13 +71,13 @@ export function recordMatch({ state, bus }) {
     announced = null;
     if (!change) return;
     if (kind === 'poison') {
-      const doses = unit.tempDebuffs.filter((e) => e.poison);
-      const total = doses.reduce((sum, e) => sum + e.poison, 0);
-      for (const e of doses) hurt(unit, lasting.get(`${unit.id}:${e.effectKey}`), (-change * e.poison) / total);
+      share(unit, unit.tempDebuffs, 'poison', -change, (by, n) => hurt(unit, by, n));
     } else if (kind === 'vodoo') {
       hurt(unit, lasting.get(`${unit.id}:vodoo`), -change);
     } else if (kind === 'heal') {
-      heal(lasting.get(`${unit.id}:overheal`), change);
+      share(unit, unit.tempBuffs, 'heal', change, heal);
+    } else if (kind === 'link') {
+      if (action) hurt(unit, action, -change); // not when poison was passed on
     } else if (change > 0 && action?.skill && heroes[action.hero].player === unit.player) {
       heal(action, change);
     }
@@ -94,10 +104,10 @@ export function recordMatch({ state, bus }) {
     }
   });
   bus.on('unitSkill', ({ unit, skill }) => {
-    action = actor(unit, skill.effectKey);
+    action = skill.lender ? { hero: owners.get(skill.lender.id).hero, skill: skill.effectKey } : actor(unit, skill.effectKey);
     if (!own(unit)) return;
     own(unit).actions++;
-    own(unit).mpSpent += skill.cost || 0;
+    if (own(skill.lender ?? unit)) own(skill.lender ?? unit).mpSpent += skill.cost || 0;
     if (!borrowed(unit, skill.effectKey)) skillOf(action).uses++;
   });
   bus.on('skillResolved', ({ unit, target, skill }) => {
@@ -109,7 +119,7 @@ export function recordMatch({ state, bus }) {
     if (attacker !== victim) hurt(victim, action, amount);
     else if (own(victim)) own(victim).hpSpent += amount;
   });
-  bus.on('unitTransformed', ({ unit }) => look(unit));
+  for (const type of ['unitTransformed', 'unitDowned', 'unitGotUp']) bus.on(type, ({ unit }) => look(unit));
   bus.on('unitHealed', ({ target, amount }) => {
     look(target);
     heal(action, amount);

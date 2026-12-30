@@ -44,7 +44,7 @@ export function createUnit({ id, player, classKey, x, y, level = 1, tag = null }
     luk: template.luk,
     int: template.int,
     range: template.range,
-    // runtime-only fields added lazily: tempBuffs, tempDebuffs, isReanimated, deathOrder
+    // runtime-only fields added lazily: tempBuffs, tempDebuffs, isReanimated, deathOrder, downed
   };
   while (unit.level < level) growLevel(unit);
   return unit;
@@ -86,6 +86,11 @@ export function formatStatWithBuffs(unit, key) {
   if (buff > 0) html += ` <span class="stat-val-buff">+${buff}</span>`;
   if (debuff > 0) html += ` <span class="stat-val-debuff">-${debuff}</span>`;
   return html;
+}
+
+/** Alive, or down for a moment and about to get up again (Endure). */
+export function isInFight(unit) {
+  return !!unit && (unit.hp > 0 || !!unit.downed);
 }
 
 export function isLowHp(unit) {

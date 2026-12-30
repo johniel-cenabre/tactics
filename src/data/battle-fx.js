@@ -35,6 +35,11 @@ const LIGHTS = {
   shaman: [0x12e0ff, 0x2affa8],      // spirit water
   oracle: [0xffcf1f, 0xff8a1f],      // sun
   amazon: [0x12ffc0, 0xffa42a],      // river jade and bronze
+  gladiator: [0xffb52e, 0xff2e2e],   // arena sand and her red plume
+  druid: [0x5aff2a, 0xffb84a],       // moss and honey
+  demon: [0xff2a0a, 0xff8a1a],       // hellfire
+  fallen: [0xa8c8ff, 0x5a4dff],      // a fading halo
+  treant: [0xff8420, 0x8aff3a],      // autumn leaves
 };
 
 /**
@@ -68,6 +73,11 @@ const ATTACKS = {
   shaman: { projectile: 'orb' },
   oracle: { projectile: 'orb' },
   amazon: { projectile: 'spear', arc: 0.45, drive: true, speed: 11 },
+  gladiator: { style: 'blow', weight: 1.1 },
+  druid: { weight: 1.25 },
+  demon: { style: 'claw' },
+  fallen: { weight: 1.1 },
+  treant: { projectile: 'branch', arc: 0.6, spin: 7, drive: true, speed: 10, weight: 1.3 },
 };
 
 export function attackLook(classKey) {
@@ -122,6 +132,10 @@ const SKILLS = {
   foresight: { kind: 'aura', color: 0x2ac4ff }, overheal: { kind: 'aura', heal: true, color: GREEN },
   skewer: { kind: 'bolt', stage: 'skill', windUp: 'pump', role: 'attack', projectile: 'spear', arc: 0.45, drive: true, speed: 14 },
   rapid: { kind: 'aura', color: 0xffe01f },
+  charge: { kind: 'aura', color: 0xff3a1a }, endure: { kind: 'aura', color: 0xffd21f },
+  link: { kind: 'aura', color: 0x5aff2a }, bearForm: { kind: 'holy', color: 0x3aff6a },
+  possess: { kind: 'aura', color: 0xff2a0a }, hellFire: { kind: 'strike', stage: 'spell', color: 0xff5a12 },
+  unholyLight: { kind: 'holy', stage: 'spell', color: 0x7a3dff }, repent: { kind: 'holy', stage: 'spell', color: 0xffe9b0 },
 };
 
 export function skillLook(skill, classKey) {

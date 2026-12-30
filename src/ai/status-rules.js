@@ -4,18 +4,31 @@
 //   debuff   the enemy carries no similar debuff, and still has half their HP or more:
 //            below that, finishing them is worth more
 //   steal    the enemy also has some to give of every stat it takes
-//   War Cry  only below 80% HP: it grows with lost HP and takes the place of an attack
+//   some     only at the right moment, see WORTH_IT
 // Different effects are welcome to pile up on the same unit.
 
 import { forecastSkill } from './forecast.js';
-import { canReachEnemy, hpRatio } from './helpers.js';
+import { canReachEnemy, getEnemiesInRangeFrom, hpRatio, livingEnemies } from './helpers.js';
+import { guardedBy } from '../sim/temp-effects.js';
 
 const WORTH_DEBUFFING_HP = 0.5;
-const WAR_CRY_HP = 0.8;
+
+/** Buffs that take the place of an attack, and when that is worth it. */
+const WORTH_IT = {
+  /** It grows with lost HP. */
+  warCry: (_state, unit) => hpRatio(unit) < 0.8,
+  /** After walking up to nobody: whoever is in reach is better struck right away. */
+  charge: (state, unit) => state.hasMoved
+    && !getEnemiesInRangeFrom(state.world, unit.x, unit.y, livingEnemies(state, unit), unit.range ?? 1).length,
+  endure: (_state, unit) => hpRatio(unit) <= 0.6,
+  /** Only for as long as the unit can take it. */
+  link: (_state, unit) => hpRatio(unit) >= 0.5,
+  bearForm: (state, unit) => [unit, ...guardedBy(state.units, unit)].some((u) => hpRatio(u) <= 0.7),
+};
 
 /** Skills that also hurt, and steals that last, are not held back by these rules. */
 export function mayUseStatus(state, unit, target, skill) {
-  if (skill.effectKey === 'warCry' && hpRatio(unit) >= WAR_CRY_HP) return false;
+  if (WORTH_IT[skill.effectKey]?.(state, unit) === false) return false;
   const { effects, damage } = forecastSkill(unit, target, skill);
   if (!effects.length || damage > 0) return true;
   const received = effects.filter((e) => e.on === target);

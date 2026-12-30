@@ -4,7 +4,7 @@
 
 import { Vector3 } from 'three';
 
-const HEIGHT = 1.22;          // up the screen from the feet, world units
+const HEIGHT = 1.22;          // up the screen from a person's feet, world units
 const REFERENCE_DISTANCE = 11; // camera distance at which tags show at full size
 const MIN_SCALE = 0.75;
 const SHORT_VIEW = 520;       // phones held sideways have slimmer bars
@@ -101,7 +101,7 @@ export class UnitTags {
     for (const [id, fig] of this.units.figures) {
       if (fig.dying) continue;
       const tag = this._tags.get(id) ?? this._create(id);
-      const p = this._point.copy(fig.position).addScaledVector(this._up, HEIGHT);
+      const p = this._point.copy(fig.position).addScaledVector(this._up, HEIGHT + fig.headroom);
       const scale = Math.max(MIN_SCALE, Math.min(1, REFERENCE_DISTANCE / p.distanceTo(camera.position)));
       p.project(camera);
       const x = Math.round((p.x * 0.5 + 0.5) * w * 2) / 2, y = Math.round((0.5 - p.y * 0.5) * h * 2) / 2;

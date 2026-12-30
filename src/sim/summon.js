@@ -4,8 +4,8 @@
 // topple animation). Reanimate raises the freshest corpse on the caster's side.
 
 import { isWalkable } from '../world/grid.js';
-import { defaultFacing, getEffectiveStat } from './unit.js';
-import { onLoan } from './temp-effects.js';
+import { defaultFacing, getEffectiveStat, isInFight } from './unit.js';
+import { clearEffects, endures, onLoan } from './temp-effects.js';
 import { recordClassKill } from './records.js';
 import { turnBack } from './transform.js';
 
@@ -14,7 +14,7 @@ const bySpeed = (a, b) => getEffectiveStat(b, 'agi') - getEffectiveStat(a, 'agi'
   || getEffectiveStat(b, 'dex') - getEffectiveStat(a, 'dex');
 
 export function buildInitiativeOrder(state) {
-  return state.getLivingUnits().sort(bySpeed).map((u) => u.id);
+  return state.units.filter(isInFight).sort(bySpeed).map((u) => u.id);
 }
 
 /**
@@ -22,8 +22,8 @@ export function buildInitiativeOrder(state) {
  * Everyone else keeps their turn; a unit quicker than the active one waits for the next round.
  */
 function joinInitiative(state, unit) {
-  const active = state.getActiveUnit();
-  const ids = state.initiativeOrder.filter((id) => state.getUnitById(id)?.hp > 0);
+  const active = state.getTurnUnit();
+  const ids = state.initiativeOrder.filter((id) => isInFight(state.getUnitById(id)));
   const now = ids.indexOf(active.id);
   const quickerThan = (id) => bySpeed(unit, state.getUnitById(id)) < 0;
   const slower = ids.findIndex((id, i) => i > now && quickerThan(id));
@@ -33,7 +33,7 @@ function joinInitiative(state, unit) {
   state.currentTurnIndex = ids.indexOf(active.id);
 }
 
-/** Where a raised unit appears: on its own corpse, or beside the caster if that tile is taken. */
+/** Where a fallen unit gets up: where it lies, or beside the caster if that tile is taken. */
 function risingTile(state, caster, corpse) {
   const beside = [[0, 1], [0, -1], [1, 0], [-1, 0]].map(([dx, dy]) => ({ x: caster.x + dx, y: caster.y + dy }));
   return [corpse, ...beside].find(({ x, y }) => isWalkable(state.world, x, y) && !state.getUnitAtTile(x, y)) ?? null;
@@ -67,11 +67,31 @@ export function reanimateDeadUnit(ctx, caster, corpse) {
   return raised;
 }
 
-/** Kill a unit: update the bookkeeping and emit events. */
+/** Whoever endured a deadly blow stands up with 1 HP. Returns whether there was room to. */
+export function getUp(ctx, unit) {
+  const { state } = ctx;
+  const tile = risingTile(state, unit, unit);
+  if (!tile) return false;
+  Object.assign(unit, { x: tile.x, y: tile.y, hp: 1, downed: false });
+  state.updateUnitTileIndex(unit);
+  ctx.emit('unitGotUp', { unit });
+  ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: 'Endure', kind: 'buff' });
+  ctx.emit('unitStatsChanged', { unit });
+  return true;
+}
+
+/** Kill a unit, unless it endures: update the bookkeeping and emit events. */
 export function handleUnitDeath(ctx, unit, killer) {
   const { state } = ctx;
   if (unit.trueForm) turnBack(unit);
   state.removeUnitFromTileIndex(unit);
+  if (endures(unit)) {
+    unit.downed = true;
+    clearEffects(unit);
+    unit.hp = 0; // whatever its effects gave back
+    ctx.emit('unitDowned', { unit });
+    return;
+  }
   if (!unit.isReanimated) state.deadCorpseCount++;
   unit.deathOrder = ++state.deathOrderSeq;
   recordClassKill(killer, unit);

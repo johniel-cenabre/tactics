@@ -2,15 +2,15 @@
 // regen, poison, base/center level-ups), initiative advance, and win/timeout
 // checks. Emits events; the controller sequences animations around them.
 
-import { hurtLinked } from './combat.js';
+import { hurtLinked, passToGuard } from './combat.js';
 import { takeDamage } from './mp-shield.js';
-import { getEffectiveStat, growLevel } from './unit.js';
-import { countDownEffects, effectTotal } from './temp-effects.js';
+import { getEffectiveStat, growLevel, isInFight } from './unit.js';
+import { countDownEffects, effectTotal, lookOf } from './temp-effects.js';
 import { TileType } from '../world/tile-types.js';
-import { getCenterTiles } from '../world/worldgen.js';
-import { buildInitiativeOrder, handleUnitDeath } from './summon.js';
+import { centerStanding } from './center.js';
+import { buildInitiativeOrder, getUp, handleUnitDeath } from './summon.js';
 import { recordGameOver } from './records.js';
-import { evaluateStory } from './story.js';
+import { evaluateStory, holdsCenter, isStanding } from './story.js';
 import { turnBack } from './transform.js';
 
 export function levelUpUnit(ctx, unit) {
@@ -20,14 +20,21 @@ export function levelUpUnit(ctx, unit) {
   ctx.emit('unitStatsChanged', { unit });
 }
 
-/** On to the next living unit; after the last one a new round starts, ordered by everyone's speed as it is now. */
-function passTurn(state) {
+/**
+ * On to the next unit that is still in the fight; after the last one a new round starts,
+ * ordered by everyone's speed as it is now. Whoever endured a deadly blow gets up for it.
+ */
+function passTurn(ctx) {
+  const { state } = ctx;
   const { initiativeOrder: ids, currentTurnIndex: now } = state;
-  const next = ids.findIndex((id, i) => i > now && state.getUnitById(id)?.hp > 0);
+  const next = ids.findIndex((id, i) => i > now && isInFight(state.getUnitById(id)));
   state.currentTurnIndex = Math.max(0, next);
-  if (next >= 0) return;
-  state.round++;
-  state.initiativeOrder = buildInitiativeOrder(state);
+  if (next < 0) {
+    state.round++;
+    state.initiativeOrder = buildInitiativeOrder(state);
+  }
+  const unit = state.getActiveUnit();
+  if (unit?.downed && !getUp(ctx, unit)) passTurn(ctx);
 }
 
 /** Advance to the next living unit. Returns turn payload for the controller to
@@ -37,10 +44,11 @@ export function endTurn(ctx) {
   if (!state.initiativeOrder.length) return;
 
   const currentUnit = state.getActiveUnit();
-  if (currentUnit) countDownEffects(currentUnit);
-  if (currentUnit?.trueForm && currentUnit.hp > 0 && !currentUnit.tempBuffs.some((e) => e.form)) {
-    turnBack(currentUnit);
-    ctx.emit('unitTransformed', { unit: currentUnit });
+  if (currentUnit) {
+    const look = lookOf(currentUnit);
+    countDownEffects(currentUnit);
+    if (currentUnit.trueForm && currentUnit.hp > 0 && !currentUnit.tempBuffs.some((e) => e.form)) turnBack(currentUnit);
+    if (lookOf(currentUnit) !== look) ctx.emit('unitTransformed', { unit: currentUnit });
   }
   if (currentUnit && currentUnit.hp > 0) {
     // 0.15 MP per INT, counted in hundredths: what does not make a whole MP waits for the next turn.
@@ -64,19 +72,20 @@ export function endTurn(ctx) {
     return;
   }
 
-  passTurn(state);
+  passTurn(ctx);
 
   // Poison tick at start of the next unit's turn (may kill and skip forward).
   for (let cur = state.getActiveUnit(); cur && cur.hp > 0; cur = state.getActiveUnit()) {
     const value = effectTotal(cur.tempDebuffs, 'poison');
     if (value <= 0) break;
-    takeDamage(cur, value);
-    ctx.emit('floatingText', { gx: cur.x, gy: cur.y, text: String(value), kind: 'poison' });
+    const own = passToGuard(ctx, cur, value, null);
+    takeDamage(cur, own);
+    ctx.emit('floatingText', { gx: cur.x, gy: cur.y, text: String(own), kind: 'poison' });
     ctx.emit('unitStatsChanged', { unit: cur });
-    hurtLinked(ctx, cur, value, null);
+    hurtLinked(ctx, cur, own, null);
     if (cur.hp > 0) break;
     handleUnitDeath(ctx, cur, null);
-    passTurn(state);
+    passTurn(ctx);
   }
 
   // Start-of-turn auto-heal buff.
@@ -115,9 +124,10 @@ export function checkGameOver(ctx) {
     else if (result.outcome === 'lose') declareWinner(ctx, 2, result.title, 'lose');
     return;
   }
-  const p1Alive = state.getLivingUnitsForPlayer(1).length > 0;
-  const p2Alive = state.getLivingUnitsForPlayer(2).length > 0;
-  if (!p1Alive) declareWinner(ctx, 2);
+  const p1Alive = isStanding(state, 1);
+  const p2Alive = isStanding(state, 2);
+  if (!p1Alive && !p2Alive) declareWinner(ctx, null, 'Draw! Nobody is left standing.');
+  else if (!p1Alive) declareWinner(ctx, 2);
   else if (!p2Alive) declareWinner(ctx, 1);
 }
 
@@ -128,39 +138,26 @@ export function endGameByTurnLimit(ctx) {
     if (result.outcome === 'win') {
       declareWinner(ctx, 1, result.title || 'Victory — you held out!', 'win');
     } else {
-      declareWinner(ctx, 2, 'Defeat — time ran out.', 'lose');
+      const lostCenter = holdsCenter(state.story) && centerStanding(state).winner !== 1;
+      declareWinner(ctx, 2, lostCenter ? 'Defeat — you did not hold the center.' : 'Defeat — time ran out.', 'lose');
     }
     return;
   }
-  const world = state.world;
-  const centerTiles = getCenterTiles(world);
-  const centerKeys = new Set(centerTiles.map((c) => c.gy * world.w + c.gx));
-  const onCenter = (p) => state.getLivingUnitsForPlayer(p).filter((u) => centerKeys.has(u.y * world.w + u.x)).length;
-  const totalHp = (p) => state.getLivingUnitsForPlayer(p).reduce((sum, u) => sum + u.hp, 0);
-  const p1OnCenter = onCenter(1);
-  const p2OnCenter = onCenter(2);
-  let winningPlayer = null;
-  let title;
-  if (p1OnCenter > p2OnCenter) {
-    winningPlayer = 1;
-    title = `Time's up! ${playerLabel(state, 1)} wins! (${p1OnCenter} vs ${p2OnCenter} units on center base)`;
-  } else if (p2OnCenter > p1OnCenter) {
-    winningPlayer = 2;
-    title = `Time's up! ${playerLabel(state, 2)} wins! (${p2OnCenter} vs ${p1OnCenter} units on center base)`;
-  } else {
-    const p1TotalHp = totalHp(1);
-    const p2TotalHp = totalHp(2);
-    if (p1TotalHp > p2TotalHp) {
-      winningPlayer = 1;
-      title = `Time's up! Draw on center — ${playerLabel(state, 1)} wins on total HP (${p1TotalHp} vs ${p2TotalHp})`;
-    } else if (p2TotalHp > p1TotalHp) {
-      winningPlayer = 2;
-      title = `Time's up! Draw on center — ${playerLabel(state, 2)} wins on total HP (${p2TotalHp} vs ${p1TotalHp})`;
-    } else {
-      title = `Draw! (equal units on center: ${p1OnCenter}, equal HP)`;
-    }
+  const { winner, onCenter, totalHp } = centerStanding(state);
+  if (!winner) {
+    declareWinner(ctx, null, `Draw! (equal units on center: ${onCenter[1]}, equal HP)`);
+    return;
   }
-  declareWinner(ctx, winningPlayer, title);
+  const loser = 3 - winner, name = playerLabel(state, winner);
+  declareWinner(ctx, winner, onCenter[winner] > onCenter[loser]
+    ? `Time's up! ${name} wins! (${onCenter[winner]} vs ${onCenter[loser]} units on center base)`
+    : `Time's up! Draw on center — ${name} wins on total HP (${totalHp[winner]} vs ${totalHp[loser]})`);
+}
+
+/** A player who left too many turns untouched loses, even during the draft. */
+export function forfeit(ctx, player) {
+  const label = (p) => playerLabel(ctx.state, p);
+  declareWinner(ctx, 3 - player, `${label(3 - player)} wins! ${label(player)} ran out of time.`);
 }
 
 function playerLabel(state, player) {

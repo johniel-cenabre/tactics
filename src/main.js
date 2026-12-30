@@ -24,6 +24,7 @@ import './ui/components/app-root.js';
 
 import { Transport } from './net/transport.js';
 import { NetPlay } from './net/netplay.js';
+import { TurnClock } from './net/turn-clock.js';
 
 import { SoundBoard } from './audio/sound-board.js';
 import { bindSounds } from './audio/bind-sounds.js';
@@ -141,6 +142,7 @@ function main() {
   const recenter = ({ unit } = {}) => { if (unit) camera.centerOn(unit.x, unit.y); };
   bus.on('turnChanged', recenter);
   bus.on('playingStarted', recenter);
+  bus.on('controlPassed', recenter);
   // Units that walk by themselves may go anywhere, so stay with them; your own go where you tapped.
   renderer.units.cameraFollow = (pos, walked) => camera.follow(pos, walked, state.isHumanTurn() && !rally.controls() ? 'loose' : 'close');
 
@@ -148,8 +150,10 @@ function main() {
   let battleStartTimer = null;
   bus.on('draftComplete', () => {
     patchUi({ battleStart: true, draft: null });
+    net?.netplay.hold(); // the opponent's battle may start a moment sooner
     battleStartTimer = setTimeout(() => {
       controller.startPlaying();
+      net?.netplay.markReady();
       patchUi({ battleStart: false });
     }, BATTLE_START_MS);
   });
@@ -355,7 +359,7 @@ function main() {
   // peers to apply the same intents against the same seed. The host picks the seed
   // and match config and embeds them in the offer code; the guest echoes its name
   // in the reply code. On connect, both build the identical match.
-  let net = null; // { transport, netplay }
+  let net = null; // { transport, netplay, clock }
   let onlineCfg = null;
   let onlineSeed = 0;
   let onlineName = '';
@@ -363,6 +367,7 @@ function main() {
   let onlineGuestName = 'Player 2';
 
   function teardownNet() {
+    net?.clock?.stop();
     net?.transport.close();
     net = null;
     outboundDispatch = (intent) => controller.dispatch(intent);
@@ -378,12 +383,20 @@ function main() {
   }
 
   function onOnlineConnected(localPlayerNumber, names) {
-    net.netplay = new NetPlay({ transport: net.transport, controller, localPlayerNumber });
+    net.netplay = new NetPlay({ transport: net.transport, controller, localPlayerNumber, onOutOfStep: endConnection });
+    net.clock = new TurnClock({ state, bus, netplay: net.netplay, onChange: (clock) => patchUi({ clock }) });
     startOnlineMatch(localPlayerNumber, names);
+  }
+
+  /** Hang up, which tells the opponent as well. */
+  function endConnection() {
+    net.transport.close();
+    onOnlineClosed();
   }
 
   /** The connection is gone: say so on the connect screen, or end the match that was going on. */
   function onOnlineClosed() {
+    net?.clock?.stop();
     const { online, screen, gameOver } = uiState.value;
     if (online?.view === 'lost') return;
     if (online) patchUi({ online: { ...online, waiting: false, error: 'Connection lost.' } });

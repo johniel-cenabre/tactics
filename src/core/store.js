@@ -55,6 +55,7 @@ function createInitialUiState() {
     gameOver: null, // { winner, title, teams, best, stars, classRecord }
     menuOpen: false,
     online: null, // online connect UI state
+    clock: null, // online: { mine, endsAt }, when the current turn runs out
     rotate: false,
     // Map editor (null when not editing)
     editor: null,

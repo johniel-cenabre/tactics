@@ -14,6 +14,7 @@ import { HD } from './hd.mjs';
 import { unionBounds, packShelves, Canvas } from './atlas.mjs';
 import { writeHeroCredits } from './credits.mjs';
 import { HEROES } from './heroes.mjs';
+import { poseCreature } from './creatures.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'assets', 'sprites', 'heroes');
@@ -21,7 +22,7 @@ const MANIFEST = join(ROOT, 'src', 'data', 'hero-sprites.js');
 const CACHE = process.env.LPC_CACHE || join(dirname(fileURLToPath(import.meta.url)), '.cache');
 
 const SIZE = CANVAS * HD; // composed frames are SIZE × SIZE
-const LEFT = 1;
+const LEFT = 1, DOWN = 2;
 const PAD = 2 * HD;       // transparent gutter: room for the outline and mipmaps
 
 const lib = new LpcLibrary(CACHE);
@@ -37,7 +38,8 @@ async function buildHero(key, recipe) {
   const { roles, unique } = animationsFor(recipe);
   const cells = []; // one block per animation × direction
   for (const anim of unique) {
-    const frames = await composeAnimation(lib, recipe, anim, { bare: anim === 'spellcast' || anim === recipe.melee });
+    const frames = recipe.sculpt ? poseCreature(recipe.sculpt, anim)
+      : await composeAnimation(lib, recipe, anim, { bare: anim === 'spellcast' || anim === recipe.melee });
     frames.forEach((row, dir) => {
       if (dir === LEFT && frames.length === 4) return; // the game mirrors the right-facing art
       const box = unionBounds(row, SIZE);
@@ -64,9 +66,10 @@ async function buildHero(key, recipe) {
       at: at.flat(),
     };
   }
+  const standing = recipe.sculpt && unionBounds([poseCreature(recipe.sculpt, 'walk', 1)[DOWN][0]], SIZE);
   const bytes = await atlas.saveWebp(join(OUT, `${key}.webp`));
   console.log(`${key.padEnd(12)} ${pack.width}x${pack.height}  ${(bytes / 1024).toFixed(1)} KB`);
-  return { size: [pack.width, pack.height], roles, anims };
+  return { size: [pack.width, pack.height], roles, anims, ...(standing && { tall: FEET.y * HD - standing.y }) };
 }
 
 async function main() {
@@ -82,7 +85,8 @@ async function main() {
 //
 // Per class: atlas size, which animation plays each role, and for every animation
 // one entry per direction (up, left, down, right; left is null and mirrors right): cell size, offset from the feet
-// and the atlas position of each frame as a flat [x0, y0, x1, y1, ...] list.
+// and the atlas position of each frame as a flat [x0, y0, x1, y1, ...] list. Creatures also
+// have their standing height in pixels (tall).
 /* eslint-disable */
 
 /** Atlas pixels per pixel of the original 32px-tile art. */

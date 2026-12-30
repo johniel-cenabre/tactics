@@ -6,40 +6,76 @@
 // on both sides with no extra syncing — fixing the old re-roll desync.
 // The controller checks every intent against the rules and whose turn it is, so a
 // tampered peer can only make moves that are allowed.
+//
+// The one thing a peer can do on the other's turn is call time on it (see
+// turn-clock.js). Both sides then have to agree on what was done before that. When
+// they cannot, the match is over: playing on would show each of them another battle.
 
 export class NetPlay {
-  constructor({ transport, controller, localPlayerNumber }) {
+  /** @param {() => void} [opts.onOutOfStep] the two games no longer agree */
+  constructor({ transport, controller, localPlayerNumber, onOutOfStep }) {
     this.transport = transport;
     this.controller = controller;
     this.localPlayerNumber = localPlayerNumber;
+    this.onOutOfStep = onOutOfStep;
+    this.clock = null; // set by the TurnClock
     this._opponent = 3 - localPlayerNumber;
     this._outSeq = 0;
-    this._seenRemote = new Set();
+    this._inSeq = 0;
+    this._lastSent = new Map(); // turn id → the last intent sent in it
     this._queue = [];
     this._ready = false;
 
     transport.onMessage = (msg) => this._onMessage(msg);
   }
 
-  /** Call once the match sim is initialized on both peers. */
+  /** Call once the match sim is ready to take intents on this side. */
   markReady() {
     this._ready = true;
-    for (const intent of this._queue) this.controller.dispatch(intent, this._opponent);
-    this._queue.length = 0;
+    for (const msg of this._queue.splice(0)) this._receive(msg);
+  }
+
+  /** Keep what arrives for later, e.g. while the draft gives way to the battle. */
+  hold() {
+    this._ready = false;
   }
 
   sendLocal(intent) {
-    const seq = ++this._outSeq;
-    this.transport.send({ kind: 'intent', from: this.localPlayerNumber, seq, intent });
-    return this.controller.dispatch(intent);
+    const at = this.controller.state.turnId(), seq = ++this._outSeq;
+    this._lastSent.set(at, seq);
+    this.transport.send({ kind: 'intent', seq, intent: { ...intent, at } });
+    return this.controller.dispatch({ ...intent, at });
+  }
+
+  /** Tell the opponent that this player's turn has begun here. */
+  announceTurn(at) {
+    this.transport.send({ kind: 'turnBegan', at });
+  }
+
+  /** End a turn that ran out of time: this player's, or that of an opponent whose game has not. */
+  callTime(player, intent) {
+    this.transport.send({ kind: 'timeUp', player, after: this._inSeq, intent });
+    return this.controller.dispatch(intent, player);
   }
 
   _onMessage(msg) {
-    if (!msg || msg.kind !== 'intent') return;
-    const dedupKey = `${msg.from}:${msg.seq}`;
-    if (this._seenRemote.has(dedupKey)) return;
-    this._seenRemote.add(dedupKey);
-    if (!this._ready) { this._queue.push(msg.intent); return; }
-    this.controller.dispatch(msg.intent, this._opponent);
+    if (msg?.kind === 'turnBegan') { this.clock?.opponentBegan(msg.at); return; }
+    if (msg?.kind === 'intent') {
+      if (!(msg.seq > this._inSeq)) return;
+      this._inSeq = msg.seq;
+    } else if (msg?.kind !== 'timeUp' || msg.intent?.type !== 'timeUp') return;
+    if (this._ready) this._receive(msg);
+    else this._queue.push(msg);
+  }
+
+  _receive({ kind, player, after, intent }) {
+    const called = kind === 'timeUp' && player === this.localPlayerNumber;
+    if (called && !this._accepts(intent.at, after)) this.onOutOfStep?.();
+    else this.controller.dispatch(intent, called ? player : this._opponent);
+  }
+
+  /** Whether the opponent called time on a turn that is over, knowing everything that was done in it. */
+  _accepts(at, after) {
+    return !!this.clock?.allowsCall(at) && (this._lastSent.get(at) ?? 0) <= after;
   }
 }

@@ -11,20 +11,30 @@ import { getEffectHandler } from './effects/index.js';
 import { lastFallen, transform } from './transform.js';
 
 /** A unit in another shape keeps its own skills beside the new ones, except the one that changed it. */
-function skillsOf(unit) {
+function ownSkills(unit) {
   const skills = CLASS_SKILLS[unit?.class] ?? [];
   if (!unit?.trueForm) return skills;
   return [...CLASS_SKILLS[unit.trueForm.class].filter((s) => s.effectKey !== 'spiritForm'), ...skills];
 }
 
+/** A possessed unit can also use the skills that whoever took it over has for that. */
+function skillsOf(state, unit) {
+  const { possession } = state;
+  const lender = possession && possession.unitId === unit?.id ? state.getUnitById(possession.by) : null;
+  const lent = ownSkills(lender).filter((s) => s.possessed).map((s) => ({ ...s, lender }));
+  return [...ownSkills(unit), ...lent];
+}
+
 /** Skills for a unit with disabled flags computed. */
 export function getAvailableSkills(state, unit) {
-  return skillsOf(unit).map((s) => ({
+  return skillsOf(state, unit).map((s) => ({
     ...s,
     disabled:
       s.disabled === true ||
-      unit.level < (s.level || 1) ||
-      (s.cost != null && unit.mp < s.cost) ||
+      (s.lender ?? unit).level < (s.level || 1) ||
+      (s.cost != null && (s.lender ?? unit).mp < s.cost) ||
+      (s.possessed && !s.lender) ||
+      (s.effectKey === 'possess' && !!state.possession) ||
       (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) ||
       (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)),
   }));
@@ -48,7 +58,7 @@ export function getSkillTargetTiles(state, unit, skill) {
     if (skill.target === 'enemy') {
       if (o.player === unit.player) continue;
     } else if (skill.target === 'ally') {
-      if (o.player !== unit.player) continue;
+      if (o.player !== unit.player || (skill.notSelf && o === unit)) continue;
     }
     if (range >= 2 && !hasLineOfSight(world, ux, uy, o.x, o.y)) continue;
     out.push({ gx: o.x, gy: o.y, targetUnit: o });
@@ -61,11 +71,11 @@ export function getSkillRangeTiles(state, unit, skill) {
   const { world } = state;
   const range = skill.range || 0;
   const tiles = [];
-  if (skill.target === 'self') {
+  if (skill.target === 'self' && !skill.radius) {
     tiles.push({ gx: unit.x, gy: unit.y });
     return tiles;
   }
-  const distMap = getTilesInManhattanRange(world, unit.x, unit.y, range);
+  const distMap = getTilesInManhattanRange(world, unit.x, unit.y, skill.radius ?? range);
   distMap.forEach((d, k) => {
     const gx = k % world.w;
     const gy = (k / world.w) | 0;
@@ -77,7 +87,7 @@ export function getSkillRangeTiles(state, unit, skill) {
 
 /**
  * Apply a skill's effect. Assumes MP/HP costs and targeting were validated by
- * the caller. `summonApi.reanimate` is optional (only reanimate needs it).
+ * the caller. `summonApi` is optional: only Reanimate and Possess need it.
  */
 export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
   const effectKey = skill.effectKey;
@@ -91,6 +101,8 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
     state: ctx.state,
     rng: ctx.rng,
     effectKey,
+    skill,
+    lender: skill.lender,
     getEff: getEffectiveStat,
     damage: (victim, d, opts = {}) =>
       applyDamage(ctx, {
@@ -108,10 +120,13 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
       ctx.emit('floatingText', { gx, gy, text, kind: isBuff ? 'buff' : 'debuff' }),
     knockback: (u, t, tiles) => applyKnockback(ctx, u, t, tiles),
     reanimate: summonApi.reanimate,
+    possess: summonApi.possess,
     transform: (u, classKey) => {
       transform(u, classKey);
       ctx.emit('unitTransformed', { unit: u });
     },
+    /** An effect with a `look` has begun: show it. */
+    changeLook: (u) => ctx.emit('unitTransformed', { unit: u }),
     /** The caster may move and act again before the turn ends. */
     extraTurn: () => Object.assign(ctx.state, { hasMoved: false, hasAttacked: false }),
   };

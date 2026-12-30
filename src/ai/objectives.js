@@ -1,8 +1,9 @@
 // Turns story-stage objectives into priorities for the CPU army. The human's goals
 // are mirrored: whoever must be protected becomes prey, whoever must reach a place
-// is intercepted, and a boss looks after himself.
+// is intercepted, and a boss looks after himself. Where the center decides, as in an
+// ordinary battle, everyone but the boss fights as they do there.
 
-import { findByTag, resolveReachTiles } from '../sim/story.js';
+import { findByTag, holdsCenter, resolveReachTiles } from '../sim/story.js';
 import { distanceField, turnsToWalk } from './positions.js';
 import { livingEnemies, manhattan } from './helpers.js';
 
@@ -22,12 +23,14 @@ const BLOCK_VALUE = 8;
 export function stageAims(state, unit) {
   if (!state.story || unit.player !== 2) return NO_AIMS;
   const { win = [], lose = [] } = state.story.objectives || {};
+  const isBoss = (goal) => goal.type === 'boss' && unit.tag === (goal.tag || 'boss');
+  if (holdsCenter(state.story) && !win.some(isBoss)) return NO_AIMS;
   const aims = { ...NO_AIMS, holdCenter: false };
   const enemies = livingEnemies(state, unit);
 
   for (const goal of win) {
     if (goal.type === 'survive') aims.caution = Math.min(aims.caution, 0.6); // waiting loses
-    else if (goal.type === 'boss' && unit.tag === (goal.tag || 'boss')) {
+    else if (isBoss(goal)) {
       aims.caution = 2;
       aims.growTo = 1; // stays with his guard
     } else if (goal.type === 'boss') shield(state, unit, findByTag(state, goal.tag || 'boss'), aims);

@@ -23,7 +23,7 @@
   -webkit-font-smoothing: antialiased;
 }
 .combat-text-float.miss { color: #ffffff; }
-.combat-text-float.damage { color: #ff6a5e; }
+.combat-text-float.damage, .combat-text-float.link { color: #ff6a5e; }
 .combat-text-float.mana { color: #6fb4ff; }
 .combat-text-float.heal { color: #6bea84; }
 .combat-text-float.buff { color: #6bea84; }

@@ -2,7 +2,7 @@
 // (see sim/skills.js) and mutates units via ctx helpers. "Permanent" steals
 // mutate base stats; temporary ones go through ctx.buff/ctx.debuff and stack.
 
-import { effectTotal } from '../temp-effects.js';
+import { effectTotal, guardedBy } from '../temp-effects.js';
 import { borrow, steal } from './steal.js';
 
 export const buffEffects = {
@@ -195,5 +195,40 @@ export const buffEffects = {
     const { u } = ctx;
     ctx.buff(u, { doubleAttack: true }, 2);
     ctx.statText(u.x, u.y, `Double attack for 1 turn`, true);
+  },
+
+  charge(ctx) {
+    const { u, getEff, effectKey } = ctx;
+    const held = u.tempDebuffs?.find((e) => e.effectKey === effectKey)?.vit ?? 0; // charging again starts from the full VIT
+    const half = Math.floor((getEff(u, 'vit') + held) / 2);
+    ctx.debuff(u, { vit: half }, 2);
+    ctx.buff(u, { str: half }, 2);
+    ctx.statText(u.x, u.y, `+${half} STR, -${half} VIT`, true);
+  },
+
+  endure(ctx) {
+    const { u } = ctx;
+    ctx.buff(u, { endure: true }, 4);
+    ctx.statText(u.x, u.y, `Endure for 3 turns`, true);
+  },
+
+  link(ctx) {
+    const { u, t } = ctx;
+    if (!t) return;
+    ctx.buff(t, { guard: u.id }, 5);
+    ctx.statText(t.x, t.y, `Linked for 5 turns`, true);
+  },
+
+  bearForm(ctx) {
+    const { u, state } = ctx;
+    const heal = Math.max(1, Math.floor(u.mp * 0.7));
+    ctx.buff(u, { heal, look: 'bear' }, 4);
+    ctx.changeLook?.(u);
+    ctx.statText(u.x, u.y, `+${heal} HP a turn`, true);
+    const half = Math.max(1, Math.floor(heal / 2));
+    for (const ally of guardedBy(state.units, u)) {
+      ctx.buff(ally, { heal: half }, 3);
+      ctx.statText(ally.x, ally.y, `+${half} HP a turn`, true);
+    }
   },
 };

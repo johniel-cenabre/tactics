@@ -2,7 +2,7 @@
 
 import { attackLook, skillLook } from '../data/battle-fx.js';
 
-const TEXT_SOUNDS = { miss: 'miss', heal: 'heal', buff: 'buff', debuff: 'debuff', poison: 'poison', vodoo: 'debuff' };
+const TEXT_SOUNDS = { miss: 'miss', heal: 'heal', buff: 'buff', debuff: 'debuff', poison: 'poison', vodoo: 'debuff', link: 'debuff' };
 
 export function bindSounds(bus, state, sounds) {
   let attacker = null, magic = false; // who struck last, and whether with a damaging spell
@@ -27,7 +27,7 @@ export function bindSounds(bus, state, sounds) {
     else sounds.play((attackLook(attacker?.class)?.weight ?? 1) > 1.15 ? 'heavyHit' : 'hit');
   });
   bus.on('powerupCollected', () => sounds.play('pickup'));
-  bus.on('unitDied', () => sounds.play('death'));
+  for (const type of ['unitDied', 'unitDowned']) bus.on(type, () => sounds.play('death'));
   bus.on('levelUp', () => sounds.play('levelUp'));
   bus.on('gameOver', ({ winner, outcome }) => {
     const lost = outcome === 'lose' || (state.gameMode === 'pvcpu' && winner === 2)

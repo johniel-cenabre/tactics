@@ -9,6 +9,11 @@ They were then retouched toward a modern anime look: cleaned up with Real-ESRGAN
 model (BSD 3-Clause, https://github.com/xinntao/Real-ESRGAN), with softer shading and
 larger eyes added in code for this game.
 
+The gladiator, druid, demon, fallen and treant were made differently, after their sprites.
+The first four are built from parts of the portraits above (gladiator: ninja, mage, monk;
+druid: monk, ghoul, barbarian, mage; demon: amazon, vampire; fallen: mage). Their weapons, horns, wings
+and wreath, like the whole treant, were modeled and drawn in code for this game.
+
 The sprites come from the Liberated Pixel Cup artists (see `../sprites/CREDITS.txt`), so
 the portraits are shared under the same license, **CC BY-SA 4.0**
 (https://creativecommons.org/licenses/by-sa/4.0/). Keep both credit files with the game.

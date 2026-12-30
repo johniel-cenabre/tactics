@@ -11,7 +11,7 @@ import { sharedUniforms } from './shared-uniforms.js';
 import { createSpriteQuad, SHADOW_STATE } from './quad.js';
 
 const UNIT_PER_PX = (TILE_SIZE / 32 / HERO_ART_SCALE) * 0.86; // a touch under art scale: neighbours overlap less
-const HEAD_PX = 52 * HERO_ART_SCALE; // height at which a bend reaches its full amount
+const HEAD_PX = 52 * HERO_ART_SCALE; // a person's height; a bend reaches its full amount here
 const artPx = (n) => (n * HERO_ART_SCALE).toFixed(1);
 const DIR = { UP: 0, LEFT: 1, DOWN: 2, RIGHT: 3 };
 const TAU = Math.PI * 2;
@@ -256,6 +256,11 @@ export class SpriteFigure extends THREE.Group {
     }).catch((err) => console.error(`[sprites] ${key} failed to load`, err));
   }
 
+  /** How far this hero towers over a person, world units. */
+  get headroom() {
+    return Math.max(0, (this.art.tall ?? 0) - HEAD_PX) * UNIT_PER_PX;
+  }
+
   /** Name of the art used for a role: 'walk' | 'attack' | 'strike' | 'cast' | 'death'. */
   animFor(role) {
     return this.art.roles[role];
@@ -344,7 +349,7 @@ export class SpriteFigure extends THREE.Group {
     const pose = this.uniforms.uPose.value;
     pose.x = this._stretch[0];
     pose.y = this._stretch[1] * (1 - 0.22 * Math.abs(this._lean * Math.cos(turn)));
-    pose.z = this._lean * Math.sin(turn) + this._sway;
+    pose.z = (this._lean * Math.sin(turn) + this._sway) * HEAD_PX / Math.max(HEAD_PX, this.art.tall ?? 0); // giants are stiffer
     this.uniforms.uSide.value = mirrored ? -1 : 1;
 
     const shown = `${this._anim}${dir}:${this._frame}`;

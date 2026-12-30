@@ -54,6 +54,7 @@
 .draft-placement { position: fixed; z-index: 15; left: 50%; bottom: max(18px, var(--safe-b)); transform: translateX(-50%); width: min(660px, calc(100vw - 28px)); padding: 13px 18px 15px; animation: rise 0.3s var(--spring) both; }
 .draft-placement .draft-teams { padding: 0; }
 .draft-placement p { margin-top: 11px; font-size: 1.125rem; text-align: center; }
+.draft-placement .turn-timer { margin-top: 8px; }
 
 @media (max-height: 520px), (max-width: 760px) {
   .draft-panel { gap: 8px; padding: 10px 12px; }

@@ -31,4 +31,9 @@ export const PORTRAIT_HEADS = {
   shaman:     [0.50, 0.28, 0.40],
   oracle:     [0.51, 0.20, 0.37],
   amazon:     [0.51, 0.30, 0.37],
+  gladiator:  [0.50, 0.28, 0.40],
+  druid:      [0.50, 0.29, 0.42],
+  demon:      [0.49, 0.37, 0.39],
+  fallen:     [0.49, 0.31, 0.35],
+  treant:     [0.51, 0.49, 0.52],
 };

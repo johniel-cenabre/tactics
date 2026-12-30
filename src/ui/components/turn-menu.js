@@ -70,7 +70,8 @@ class TurnMenu extends SignalWatcher(LitElement) {
 
   _skillNote(sk) {
     if (sk.locked) return `Unlocks at level ${sk.level}`;
-    const cost = describeCost(sk);
+    if (sk.forPossessed) return 'For an ally under Possess';
+    const cost = describeCost(sk) + (sk.paidBy ? ` from ${sk.paidBy}` : '');
     return sk.disabled ? `Needs ${cost}` : cost;
   }
 

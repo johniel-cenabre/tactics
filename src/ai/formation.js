@@ -1,7 +1,7 @@
 // Where casters and ranged heroes belong: with the bulk of their army, and never in
 // front of it, so that whoever wants to strike them has to get past someone sturdier.
 
-import { CLASS_DRAFT_ROLE } from '../data/draft-config.js';
+import { CLASSES } from '../data/classes.js';
 import { strikesTwice } from '../sim/temp-effects.js';
 import {
   effectiveRange, endTurnWithFacing, getEnemiesInRangeFrom, getReachableTiles,
@@ -15,7 +15,7 @@ const WITH_THE_ARMY = 6;
 const LAST_RUSH = 20;
 
 export function isBackLine(unit) {
-  return BACK_LINE_ROLES.has(CLASS_DRAFT_ROLE[unit.class]);
+  return BACK_LINE_ROLES.has(CLASSES[unit.class].role);
 }
 
 /**

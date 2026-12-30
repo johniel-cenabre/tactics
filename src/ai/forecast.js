@@ -40,12 +40,15 @@ export function forecastAttack(unit, target) {
   };
 }
 
-/** @param {number} rounds how many more rounds the match can last */
-export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS) {
+/**
+ * @param {number} rounds how many more rounds the match can last
+ * @param {object[]} [others] who else a skill that hits all around finds there; `damage` is what they take together
+ */
+export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS, others = []) {
   const handler = getEffectHandler(skill.effectKey);
   const out = { damage: 0, chance: 1, dodgeable: false, heal: 0, selfHeal: 0, selfCost: 0, push: 0, status: 0, effects: [] };
   if (!handler) return out;
-  const u = { ...unit, mp: unit.mp - (skill.cost || 0) };
+  const u = { ...unit, mp: unit.mp - (skill.lender ? 0 : skill.cost || 0) };
   const t = target === unit || !target ? u : { ...target };
   const { effectKey } = skill;
   const leave = (kind, add) => (on, stats, duration) => {
@@ -53,8 +56,8 @@ export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS) {
     out.effects.push({ on: on === u ? unit : target, kind, stats });
   };
   handler({
-    u, t, effectKey,
-    state: { units: [] },
+    u, t, effectKey, skill, lender: skill.lender,
+    state: { units: others.map((o) => ({ ...o })) },
     getEff: getEffectiveStat,
     statText() {},
     buff: leave('buff', addBuff),

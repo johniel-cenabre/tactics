@@ -7,11 +7,13 @@
 //   attack  animation used for the basic attack: 'slash' | 'thrust' | 'shoot' | 'spellcast'
 //   cast    animation used for skills (default 'spellcast', drawn empty-handed)
 //   melee   animation for close-range skills of ranged heroes (default: attack)
-//   layers  [definition path, { color, color2, variant, tint, only, z, ... }]
+//   layers  [definition path, { color, color2, variant, tint, only, z, treat, ... }]
 //           or [name of a weapon from gear.mjs]
+//   sculpt  a model from creatures.mjs, instead of body, face, skin and layers
 //
 // `color` picks a palette name or "#hex" (a ramp is derived from it); `variant`
-// picks one of the library's pre-colored versions; `tint` recolors a variant.
+// picks one of the library's pre-colored versions; `tint` recolors a variant;
+// `treat` names a change from treatments.mjs.
 
 const HEAD = {
   male: 'head/heads/human/heads_human_male',
@@ -415,6 +417,58 @@ export const HEROES = {
       ['headwear/helmets/accessories/hat_accessory_horns_upward', { color: '#b8924c' }],
       ['weapons/polearm/weapon_polearm_spear', { variant: 'dark', only: ['walk', 'hurt'] }],
       ['javelin'],
+    ],
+  },
+  gladiator: {
+    body: 'female', face: 'female', skin: '#cf9164', attack: 'slash',
+    layers: [
+      BODY,
+      ['head/heads/human/heads_human_female', { color2: 'green' }],
+      ['head/faces/face_angry', { color2: 'green', treat: 'smirk' }],
+      ['feet/feet_sandals', { color: '#7a4a26' }],
+      ['legs/shorts/legs_shorts_short', { color: '#5c1d1c' }],
+      ['legs/skirts/legs_skirts_legion', { color: '#8a2a22' }],
+      ['torso/torso_bandages', { variant: 'white', tint: '#e8dcc4', z: 15, belowChin: true }],
+      ['torso/waist/belt_leather', { variant: 'brown' }],
+      ['arms/wrists/arms_bracers', { color: '#8a5528' }],
+      ['arms/shoulders/shoulders_pauldrons', { color: '#b5793a', z: 90 }],
+      ['hair/braids/hair_high_ponytail', { color: '#b8452a' }],
+      ['hair/short/hair_bangsshort', { color: '#b8452a' }],
+      ['weapons/blunt/weapon_blunt_flail', { treat: 'spikedFlail' }],
+    ],
+  },
+  druid: {
+    body: 'male', face: 'male', skin: '#efc6a4', attack: 'thrust',
+    layers: [
+      BODY,
+      ['head/heads/human/heads_human_male_elderly', { color2: 'green' }],
+      ['head/faces/face_blush', { color2: 'green' }],
+      ['feet/feet_sandals', { color: '#5a3d24' }],
+      ['torso/shirts/longsleeve/torso_clothes_longsleeve', { color: '#5f7a3a' }],
+      ['legs/skirts/legs_skirts_plain', { color: '#5f7a3a' }],
+      ['torso/waist/belt_robe', { variant: 'brown' }],
+      ['arms/shoulders/shoulders_mantal', { color: '#7a5a3a' }],
+      ['torso/cape/cape_solid', { color: '#6b4a2c' }],
+      ['hair/bald/hair_balding', { color: '#eeeae0' }],
+      ['hair/beards/beards_winter', { color: '#f2eee4' }],
+      ['headwear/coverings/headbands/hat_headband_thick', { color: '#5f8a34', treat: 'leafWreath' }],
+      ['woodAxe'],
+    ],
+  },
+  bear: { sculpt: 'bear', attack: 'slash' }, // what the druid turns into
+  demon: { sculpt: 'demon', attack: 'slash' },
+  treant: { sculpt: 'treant', attack: 'shoot' },
+  fallen: {
+    body: 'female', face: 'female', skin: '#e9dcd8', attack: 'slash',
+    layers: [
+      BODY, ...head('female', 'blue', 'sad'),
+      ['torso/dresses/dress_slit', { variant: 'white', tint: '#6d6272', treat: 'raggedHem' }],
+      ['torso/dresses/dress_bodice', { variant: 'white', tint: '#7d7080' }],
+      ['torso/waist/belt_robe', { variant: 'brown' }],
+      ['arms/wrists/arms_bracers', { color: '#4a4048' }],
+      ['body/wings/wings_feathered', { variant: 'white', treat: 'tornWings' }],
+      ['hair/xlong/hair_xlong', { color: '#b7a684' }],
+      ['weapons/polearm/weapon_polearm_scythe'],
     ],
   },
 };

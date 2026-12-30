@@ -3,9 +3,10 @@
 
 import { forecastAttack, forecastSkill } from '../ai/forecast.js';
 import { estimateHitChance } from '../ai/helpers.js';
+import { enemiesAround } from '../sim/blast.js';
 import { directionalMultiplier, FACING_BACK_MULT, FACING_FRONT_MULT, FACING_SIDE_MULT, resolvePush } from '../sim/combat.js';
 import { endurance, takeDamage } from '../sim/mp-shield.js';
-import { linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from '../sim/temp-effects.js';
+import { guardOf, guardShare, linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from '../sim/temp-effects.js';
 
 const ANGLES = {
   [FACING_BACK_MULT]: { label: 'From behind', tone: 'good' },
@@ -14,8 +15,20 @@ const ANGLES = {
 };
 
 /** What using a skill takes, such as "3 MP + 3 HP". */
-export function describeCost({ cost, hpCost }) {
+export function describeCost({ cost, hpCost, allIn }) {
+  if (allIn) return 'All HP and MP';
   return [cost && `${cost} MP`, hpCost && `${hpCost} HP`].filter(Boolean).join(' + ') || 'Free';
+}
+
+/** What a skill that hits all around does to each enemy it catches. */
+function describeBlast(state, unit, skill) {
+  const caught = enemiesAround(state.units, unit, skill.radius);
+  if (!caught.length) return [{ label: 'No enemy in reach', tone: 'bad' }];
+  return caught.map((foe) => {
+    const { damage } = forecastSkill(unit, unit, skill, undefined, [{ ...foe, x: unit.x, y: unit.y }]);
+    const hit = Math.max(1, Math.round(damage * directionalMultiplier(unit, foe)));
+    return { label: hit >= endurance(foe) ? `Defeats ${foe.name}` : `${foe.name} takes ${hit}`, tone: 'good' };
+  });
 }
 
 /** @returns {object} plain data for the preview card */
@@ -24,7 +37,9 @@ export function describeAction(state, unit, target, skill = null) {
   const foe = target.player !== unit.player;
   const angle = foe && f.damage > 0 ? directionalMultiplier(unit, target) : 1;
   const sharing = foe && f.damage > 0 ? vodooTargets(state.units, target).length : 0;
-  const { own: damage, each } = shareHit(f.damage > 0 ? Math.max(1, Math.round(f.damage * angle)) : 0, sharing);
+  const { own, each } = shareHit(f.damage > 0 ? Math.max(1, Math.round(f.damage * angle)) : 0, sharing);
+  const guard = foe ? guardOf(state.units, target) : null, passed = guard ? guardShare(own) : 0;
+  const damage = own - passed;
   const heal = Math.round(target === unit ? f.selfHeal - f.selfCost : f.heal);
   const slam = f.push && damage < endurance(target) ? shareHit(resolvePush(state, unit, target, f.push).collisionDamage, sharing).own : 0;
   const after = { ...target };
@@ -35,6 +50,8 @@ export function describeAction(state, unit, target, skill = null) {
   if (!skill && strikesTwice(unit)) notes.push({ label: 'Strikes twice', tone: 'good' });
   if (lost.mp > 0) notes.push({ label: `Takes ${lost.mp} MP before HP`, tone: 'bad' });
   if (each > 0 && sharing) notes.push({ label: `Vodoo costs ${sharing > 1 ? `${sharing} of your units ${each} HP each` : `one of your units ${each} HP`}`, tone: 'bad' });
+  if (passed > 0) notes.push({ label: `${guard.name} takes ${passed} of it`, tone: 'bad' });
+  if (skill?.radius) notes.push(...describeBlast(state, unit, skill));
   const linked = foe ? vodooLinked(state.units, target) : [];
   if (linked.length && linkedHit(damage) > 0) notes.push({ label: `Vodoo deals ${linkedHit(damage)} to ${linked.length > 1 ? `${linked.length} more enemies` : linked[0].name}`, tone: 'good' });
   if (slam > 0) notes.push({ label: `Pushed into an obstacle for ${slam} more`, tone: 'good' });

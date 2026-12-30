@@ -180,7 +180,7 @@ export class FramePainter {
 }
 
 /** Average a premultiplied working image, placed at (bx, by), down to final size. */
-function reduce(src, bx, by, w, h, outW, outH) {
+export function reduce(src, bx, by, w, h, outW, outH) {
   const f = WORK / HD;
   const out = new Uint8ClampedArray(outW * outH * 4);
   for (let y = Math.max(0, Math.floor(by / f)); y < Math.min(outH, Math.ceil((by + h) / f)); y++) {
@@ -327,7 +327,7 @@ function insideDistance(alpha, w, h, cap) {
   return d;
 }
 
-const LIGHT = [-0.46, -0.66, 0.6]; // from the upper left, towards the viewer
+export const LIGHT = [-0.46, -0.66, 0.6]; // from the upper left, towards the viewer
 
 /**
  * Paint light onto an image in place. `feetY` fades the bottom into shade, `volume`

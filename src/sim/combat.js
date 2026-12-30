@@ -1,12 +1,12 @@
 // Combat resolution: hit/miss + damage math, HP application (shared under Vodoo
-// and death), and knockback. Pure with respect to rendering: it mutates state
+// and Link, and death), and knockback. Pure with respect to rendering: it mutates state
 // and emits domain events via the provided SimContext.
 //
 // SimContext = { state, rng, emit(type,payload), onDeath(victim, killer) }
 
 import { getEffectiveStat } from './unit.js';
 import { takeDamage } from './mp-shield.js';
-import { linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from './temp-effects.js';
+import { guardOf, guardShare, linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from './temp-effects.js';
 import { getKnockbackResult } from '../world/grid.js';
 
 // Flanking multipliers: striking a unit from behind hurts most, the sides less,
@@ -68,12 +68,12 @@ export function computeStrikes(attacker, target, rng) {
   return strikes;
 }
 
-/** Each of these units under Vodoo suffers part of a hit. That part is never passed on again. */
-function sufferVodoo(ctx, killer, targets, share) {
+/** Each of these units suffers part of a hit on another. That part is never passed on again. */
+function sufferPart(ctx, killer, targets, share, kind = 'vodoo') {
   if (share <= 0) return;
   for (const unit of targets) {
     takeDamage(unit, share);
-    ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: String(share), kind: 'vodoo' });
+    ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: String(share), kind });
     ctx.emit('unitStatsChanged', { unit });
     if (unit.hp <= 0 && ctx.onDeath) ctx.onDeath(unit, killer);
   }
@@ -81,7 +81,15 @@ function sufferVodoo(ctx, killer, targets, share) {
 
 /** A blow on a unit under Vodoo hurts the others under it too. */
 export function hurtLinked(ctx, victim, amount, killer) {
-  sufferVodoo(ctx, killer, vodooLinked(ctx.state.units, victim), linkedHit(amount));
+  sufferPart(ctx, killer, vodooLinked(ctx.state.units, victim), linkedHit(amount));
+}
+
+/** The Druid linked to a unit takes part of its damage. Returns what is left for the unit itself. */
+export function passToGuard(ctx, victim, amount, killer) {
+  const guard = guardOf(ctx.state.units, victim);
+  const share = guard ? guardShare(amount) : 0;
+  sufferPart(ctx, killer, [guard], share, 'link');
+  return amount - share;
 }
 
 /**
@@ -124,13 +132,13 @@ export function applyDamage(ctx, opts) {
     }
     const sharing = isSelfDamage ? [] : vodooTargets(ctx.state.units, victim);
     const share = shareHit(amount, sharing.length);
-    amount = share.own;
+    amount = isSelfDamage ? share.own : passToGuard(ctx, victim, share.own, attacker);
     const lost = takeDamage(victim, amount);
     ctx.emit('unitDamaged', { attacker, victim, amount: lost.hp + lost.mp });
     if (lost.mp) ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: `-${lost.mp} MP`, kind: 'mana' });
     if (amount > lost.mp) ctx.emit('floatingText', { gx: victim.x, gy: victim.y, text: String(amount - lost.mp), kind: 'damage' });
     ctx.emit('unitStatsChanged', { unit: victim, selfCost: !!opts.selfCost });
-    sufferVodoo(ctx, victim, sharing, share.each);
+    sufferPart(ctx, victim, sharing, share.each);
     if (!isSelfDamage) hurtLinked(ctx, victim, amount, attacker);
     if (victim.hp <= 0 && ctx.onDeath) ctx.onDeath(victim, attacker);
   } else {

@@ -53,6 +53,7 @@ export function startDraft(ctx, opts = {}) {
   state.phase = 'draft';
   state.deathOrderSeq = 0;
   state.deadCorpseCount = 0;
+  state.missedTurns = { 1: 0, 2: 0 };
   state.powerups.clear();
   state.powerupSpawnedTurnsLeft = { 30: false, 20: false, 10: false };
 

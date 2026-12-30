@@ -26,6 +26,14 @@ export function countDownEffects(unit) {
   unit.tempDebuffs = countDown(unit, unit.tempDebuffs, -1);
 }
 
+/** End everything a fallen unit carries, so that it can get up without it. */
+export function clearEffects(unit) {
+  for (const e of unit.tempBuffs ?? []) movePools(unit, e, {}, 1);
+  for (const e of unit.tempDebuffs ?? []) movePools(unit, e, {}, -1);
+  unit.tempBuffs = [];
+  unit.tempDebuffs = [];
+}
+
 /** Everything the effects in a list add up to for one stat. */
 export function effectTotal(effects, key) {
   let sum = 0;
@@ -40,6 +48,35 @@ export function onLoan(unit, key) {
 
 export function strikesTwice(unit) {
   return !!unit.tempBuffs?.some((e) => e.doubleAttack);
+}
+
+/** Whether the unit gets up again after a deadly blow. */
+export function endures(unit) {
+  return !!unit.tempBuffs?.some((e) => e.endure);
+}
+
+/** The hero whose art the unit is shown with. */
+export function lookOf(unit) {
+  return unit.tempBuffs?.findLast((e) => e.look)?.look ?? unit.class;
+}
+
+/** Share of a linked ally's damage that the Druid takes in their place. */
+const GUARD_SHARE = 0.4;
+
+/** The living unit that takes part of this unit's damage, if any. */
+export function guardOf(units, unit) {
+  const id = unit.tempBuffs?.find((e) => e.guard)?.guard;
+  return (id && units.find((u) => u.id === id && u.hp > 0)) || null;
+}
+
+/** Living allies this unit takes damage for. */
+export function guardedBy(units, unit) {
+  return units.filter((u) => u.hp > 0 && u.tempBuffs?.some((e) => e.guard === unit.id));
+}
+
+/** The part of a hit that goes to the guard. */
+export function guardShare(amount) {
+  return Math.floor(amount * GUARD_SHARE);
 }
 
 /** Living enemies under this unit's Vodoo: they share every hit it takes. */

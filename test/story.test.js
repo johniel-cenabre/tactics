@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GameState } from '../src/sim/state.js';
 import { createUnit } from '../src/sim/unit.js';
 import { evaluateStory } from '../src/sim/story.js';
+import { NO_AIMS, stageAims } from '../src/ai/objectives.js';
 import { computeDraftOrder, startDraft } from '../src/sim/draft.js';
 import { TileType } from '../src/world/tile-types.js';
 import { flatWorld, makeCtx } from './helpers.js';
@@ -152,6 +153,61 @@ describe('evaluateStory', () => {
     u.x = 0;
     u.y = 0;
     expect(evaluateStory(state).outcome).toBe('win');
+  });
+
+  describe('hold', () => {
+    const field = (win) => {
+      const state = storyState({ win, lose: [] }, [
+        { player: 1, x: 1, y: 1 },
+        { player: 2, x: 6, y: 6 },
+        { player: 2, x: 7, y: 7, tag: 'boss' },
+      ]);
+      state.world.type[4][4] = TileType.CENTER;
+      state.world.centerTiles = [{ gx: 4, gy: 4 }];
+      const [hero, guard, boss] = state.units;
+      return { state, hero, guard, boss, stand: (u) => Object.assign(u, { x: 4, y: 4 }), timeUp: () => { state.turnCount = state.settings.maxTurns; } };
+    };
+
+    it('goes to whoever has more units on the center, but only when time runs out', () => {
+      const { state, hero, stand, timeUp } = field([{ type: 'hold' }]);
+      stand(hero);
+      expect(evaluateStory(state).outcome).toBe(null);
+      timeUp();
+      expect(evaluateStory(state).outcome).toBe('win');
+    });
+
+    it('goes to the side with more HP when the center is even', () => {
+      const { state, hero, guard, boss, timeUp } = field([{ type: 'hold' }]);
+      timeUp();
+      expect(evaluateStory(state).outcome).toBe(null); // two enemies outweigh one hero
+      guard.hp = boss.hp = 1;
+      expect(hero.hp).toBeGreaterThan(2);
+      expect(evaluateStory(state).outcome).toBe('win');
+    });
+
+    it('is won at once when no enemy is left, along with the boss', () => {
+      const { state, guard, boss } = field([{ type: 'boss', tag: 'boss' }, { type: 'hold' }]);
+      boss.hp = 0;
+      expect(evaluateStory(state).outcome).toBe(null);
+      guard.hp = 0;
+      expect(evaluateStory(state).outcome).toBe('win');
+    });
+
+    it('leaves the CPU to fight as in an ordinary battle, except for a boss', () => {
+      const { state, guard, boss } = field([{ type: 'boss', tag: 'boss' }, { type: 'hold' }]);
+      expect(stageAims(state, guard)).toBe(NO_AIMS);
+      const { caution, holdCenter } = stageAims(state, boss);
+      expect({ caution, holdCenter }).toEqual({ caution: 2, holdCenter: false });
+    });
+
+    it('still needs the boss dead when he is an objective', () => {
+      const { state, hero, boss, stand, timeUp } = field([{ type: 'boss', tag: 'boss' }, { type: 'hold' }]);
+      stand(hero);
+      timeUp();
+      expect(evaluateStory(state).outcome).toBe(null);
+      boss.hp = 0;
+      expect(evaluateStory(state).outcome).toBe('win');
+    });
   });
 
   it('requires all win objectives', () => {

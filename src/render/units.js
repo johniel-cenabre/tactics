@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../config.js';
 import { linear } from '../core/tween.js';
 import { attackLook, skillLook } from '../data/battle-fx.js';
+import { enemiesAround } from '../sim/blast.js';
+import { lookOf } from '../sim/temp-effects.js';
 import { BASIC_STRENGTH } from './effects.js';
 import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
 import { Auras } from './auras.js';
@@ -38,12 +40,13 @@ const DODGE_MS = 340;
 const KNOCKBACK_MS = 280;
 const COLLAPSE_MS = 760;
 const FADE_MS = 420;
+const GET_UP_MS = 620;
 
 const TEAM_COLOR = { 1: 0x3366ff, 2: 0xcc3333 };
 const POINTER_COLOR = { 1: 0x7ba3f5, 2: 0xee7a8f };
 const TILE_BORDER_THICKNESS = 0.035;
 const LOW_HP = 0.35;
-const HEAD_HEIGHT = 1.5;   // screen-up distance from the feet to just above the head
+const HEAD_HEIGHT = 1.5;   // screen-up distance from a person's feet to just above the head
 /** How far from the target a melee fighter stops, by weapon range in tiles. */
 const STRIKE_DISTANCE = { 1: TILE_SIZE * 0.72, 2: TILE_SIZE * 1.72 };
 const FOCUS_CENTER = 0.6;   // chest height, where the see-through hole is centered
@@ -139,6 +142,7 @@ export class UnitRenderer {
     b.on('playingStarted', () => { this.updateBorders(); this.updatePointer(); });
     b.on('actionResolved', () => this.updatePointer());
     b.on('initiativeChanged', () => this.updatePointer());
+    b.on('controlPassed', () => this.updatePointer());
     b.on('gameOver', () => this.updatePointer());
     b.on('worldRebuilt', () => this.clear());
   }
@@ -155,6 +159,7 @@ export class UnitRenderer {
     else if (kind === 'debuff') this.fx.rise(pos, { sprite: 'bubble', color: 0xb030ff, count: 5 });
     else if (kind === 'poison') this.fx.rise(pos, { sprite: 'bubble', color: 0x6bff1a, count: 7 });
     else if (kind === 'vodoo') this.fx.impact(pos, { color: 0xc030ff });
+    else if (kind === 'link') this.fx.impact(pos, { color: 0x5aff2a });
     else if (kind === 'mana') this.fx.impact(pos, { color: 0x3a9bff });
   }
 
@@ -169,7 +174,7 @@ export class UnitRenderer {
     const marked = this._pointer && this.figures.get(this._pointer.unitId);
     if (marked) {
       const { x, y, z } = marked.position;
-      this._pointer.sprite?.set(x, y, z, { up: HEAD_HEIGHT + 0.05 * Math.sin(now * 0.006), scale: 0.8 });
+      this._pointer.sprite?.set(x, y, z, { up: HEAD_HEIGHT + marked.headroom + 0.05 * Math.sin(now * 0.006), scale: 0.8 });
     }
     if (this._arrow?.sprite) {
       const fig = this.figures.get(this._arrow.unitId);
@@ -203,7 +208,7 @@ export class UnitRenderer {
 
   addUnit(unit) {
     if (this.figures.has(unit.id)) this.removeUnit(unit);
-    const fig = new SpriteFigure(unit.class);
+    const fig = new SpriteFigure(lookOf(unit));
     fig.position.copy(this.view.worldPos(unit.x, unit.y));
     fig.setFacing(facingAngle(unit));
     fig.busy = 0;
@@ -234,7 +239,7 @@ export class UnitRenderer {
   changeShape(unit) {
     const fig = this.figures.get(unit.id);
     if (!fig) return;
-    fig.wear(unit.class);
+    fig.wear(lookOf(unit));
     fig.ready.then(() => this.view.requestRender());
     this._lastHp.set(unit.id, unit.hp);
     this.updateLowHp(unit);
@@ -798,10 +803,12 @@ export class UnitRenderer {
     }
     if (!onSelf) this._aim(fig, target);
     const shared = !onSelf && skill?.target === 'ally'; // both the caster and the ally gain
+    const caught = skill?.radius ? enemiesAround(this.state.units, unit, skill.radius) : [];
     await this._cast(fig, look.color, async () => {
+      if (caught.length) this.fx.ripple(fig.position, { color: look.accent, scale: skill.radius * 2 });
       if (shared && stage) await this.fx.stream(fig.position, this._posOf(target), light);
       stage?.land();
-      for (const r of shared ? [unit, target] : [onSelf ? unit : target]) {
+      for (const r of shared ? [unit, target] : [onSelf ? unit : target, ...caught]) {
         if (look.kind === 'holy' && !look.heal) this.fx.pillar(this._posOf(r), { color: look.color });
         if (look.stage === 'support') this._mark(r, look);
         else {
@@ -858,13 +865,32 @@ export class UnitRenderer {
         this.fx.dust(fig.position, 1.3, { count: 8 });
         this.view.shake(0.05);
       }
-    }).then(() => this._run(FADE_MS, (t) => {
+    }).then(() => (live.downed ? this.updateBorders() : this._fade(unit, fig)));
+  }
+
+  /** Turn grey, fade away and leave the board. */
+  _fade(unit, fig) {
+    return this._run(FADE_MS, (t) => {
       fig.grey = t;
       fig.opacity = 1 - t;
-    })).then(() => {
+    }).then(() => {
       this.removeUnit(unit);
       this.updatePointer();
     });
+  }
+
+  /** Back on its feet after a blow it endured (see animateDeath). */
+  async animateGetUp(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig?.dying) return;
+    fig.position.copy(this.view.worldPos(unit.x, unit.y));
+    this.changeShape(unit);
+    this.fx.pillar(fig.position, { color: 0xffd21f });
+    await this._run(GET_UP_MS, (t) => fig.pose('death', 1 - easeOut(t)));
+    fig.dying = false;
+    fig.busy--;
+    this.updateBorders();
+    this.updateLowHp(unit);
   }
 
   // --- reactions (fire and forget) ---

@@ -65,6 +65,15 @@
 .hud-round strong { font-size: 1.0625rem; }
 .hud-round.ending span { color: var(--amber); font-weight: 600; }
 
+/* The clock of an online match, also shown in the draft */
+turn-timer { display: contents; }
+.turn-timer { display: flex; align-items: center; justify-content: center; gap: 5px; font: 700 1.375rem/1 var(--text); font-variant-numeric: tabular-nums; color: var(--gold-light); }
+.turn-timer .icon { width: 20px; height: 20px; }
+.turn-timer.theirs { color: var(--parchment-dim); }
+.turn-timer.low { color: #ffb4ac; animation: time-low 1s ease-in-out infinite; }
+@keyframes time-low { 50% { opacity: 0.55; } }
+.hud-order .turn-timer { padding-left: 14px; border-left: 1.5px solid rgb(201 155 78 / 0.4); }
+
 .hud-buttons { grid-column: 3; justify-self: end; display: flex; gap: 10px; }
 .round-btn { display: grid; place-items: center; width: 52px; height: 52px; font: 700 1.0625rem/1 var(--text); cursor: pointer; }
 .round-btn, .danger-btn { transition: translate 0.16s var(--spring), scale 0.16s var(--spring); }
@@ -252,6 +261,9 @@
   .order-unit .crest { bottom: -6px; width: 10px; height: 10px; margin-left: -5px; border-width: 1.5px; }
   .hud-round { padding-left: 8px; font-size: 0.75rem; line-height: 1.25; }
   .hud-round strong { font-size: 0.8125rem; }
+  .turn-timer { font-size: 1rem; gap: 3px; }
+  .turn-timer .icon { width: 15px; height: 15px; }
+  .hud-order .turn-timer { padding-left: 8px; }
 
   .hud-left { position: relative; display: flex; flex-wrap: wrap; gap: 6px; }
   .round-btn.goals-btn { display: grid; }

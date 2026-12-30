@@ -38,6 +38,13 @@ export const specialEffects = {
     ctx.statText(u.x, u.y, `${CLASSES[fallen.class].name} for 3 turns`, true);
   },
 
+  possess(ctx) {
+    const { u, t } = ctx;
+    if (!t) return;
+    ctx.damage(u, 3, { selfCost: true });
+    if (u.hp > 0) ctx.possess?.(t);
+  },
+
   powerShot(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
@@ -60,7 +67,7 @@ export const specialEffects = {
     let hadDeadAlly = false;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      if (d.hp > 0) continue;
+      if (d.hp > 0 || d.downed) continue;
       if (d.isReanimated) continue;
       const oD = d.deathOrder ?? 0;
       if (oD >= oBestAll) { oBestAll = oD; bestAll = d; }

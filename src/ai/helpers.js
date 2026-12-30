@@ -19,7 +19,7 @@ export const RELIABLE_HIT_CHANCE = 0.8;
 export const HEAL_KEYS = new Set(['chakra', 'sacrifice']);
 export const BUFF_KEYS = new Set([
   'brave', 'focus', 'bloodlust', 'iaido', 'howl', 'mantra', 'sanctuary', 'windWalk',
-  'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'spiritForm',
+  'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'spiritForm', 'charge', 'endure', 'link', 'bearForm',
 ]);
 export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'vodoo', 'hex']);
 export const PERMANENT_DEBUFF_KEYS = new Set([

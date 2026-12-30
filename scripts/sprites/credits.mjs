@@ -23,7 +23,8 @@ The heroes were composed and recolored for this game, so the hero sheets are
 derivative works and are shared under **CC BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/).
 The story map shows some of those heroes, so the same license covers \`story-map.webp\`.
 Keep this file next to the sprites when you publish or share the game.
-The blowgun, runed greatsword, golden cross and all battle effects were drawn for this game.
+The blowgun, runed greatsword, golden cross, great axe, leaf wreath and all battle effects
+were drawn for this game, and so were the bear, the demon and the treant.
 
 LPC heroes: ${everyone.join(', ')}.
 

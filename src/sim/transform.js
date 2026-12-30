@@ -9,7 +9,7 @@ const SHAPE_KEYS = ['class', 'range', ...STAT_KEYS];
 
 /** The hero who fell last on either side, if there is one unlike the unit itself. */
 export function lastFallen(units, unit) {
-  const fallen = units.filter((u) => u.hp <= 0 && u.class !== unit.class);
+  const fallen = units.filter((u) => u.hp <= 0 && !u.downed && u.class !== unit.class);
   return fallen.sort((a, b) => (b.deathOrder ?? 0) - (a.deathOrder ?? 0))[0] ?? null;
 }
 

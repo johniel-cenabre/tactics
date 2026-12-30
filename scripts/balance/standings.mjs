@@ -1,7 +1,7 @@
 // Turns the recorded games into standings and per-hero, per-skill and per-pair numbers.
 
 import { CLASSES } from '../../src/data/classes.js';
-import { CLASS_DRAFT_ROLE, ROLE_LABELS } from '../../src/data/draft-config.js';
+import { ROLE_LABELS } from '../../src/data/draft-config.js';
 import { CLASS_SKILLS } from '../../src/data/skills.js';
 import { measureStrength } from './strength.mjs';
 
@@ -52,7 +52,7 @@ function heroRow(hero, entries, { gain, error }) {
   return {
     hero,
     name: CLASSES[hero].name,
-    role: ROLE_LABELS[CLASS_DRAFT_ROLE[hero]]?.name ?? '',
+    role: ROLE_LABELS[CLASSES[hero].role].name,
     strength,
     margin,
     verdict: strength - margin > 0.5 ? 'Strong' : strength + margin < 0.5 ? 'Weak' : 'Even',
