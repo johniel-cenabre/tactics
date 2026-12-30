@@ -136,6 +136,7 @@ const SKILLS = {
   link: { kind: 'aura', color: 0x5aff2a }, bearForm: { kind: 'holy', color: 0x3aff6a },
   possess: { kind: 'aura', color: 0xff2a0a }, hellFire: { kind: 'strike', stage: 'spell', color: 0xff5a12 },
   unholyLight: { kind: 'holy', stage: 'spell', color: 0x7a3dff }, repent: { kind: 'holy', stage: 'spell', color: 0xffe9b0 },
+  barkSkin: { kind: 'aura', color: 0xc8842a }, crushingBough: { kind: 'strike', stage: 'skill', windUp: 'pump', style: 'blow' },
 };
 
 export function skillLook(skill, classKey) {

@@ -2,6 +2,7 @@
 // (see sim/skills.js) and mutates units via ctx helpers. "Permanent" steals
 // mutate base stats; temporary ones go through ctx.buff/ctx.debuff and stack.
 
+import { unitsAround } from '../area.js';
 import { effectTotal, guardedBy } from '../temp-effects.js';
 import { borrow, steal } from './steal.js';
 
@@ -230,5 +231,15 @@ export const buffEffects = {
       ctx.buff(ally, { heal: half }, 3);
       ctx.statText(ally.x, ally.y, `+${half} HP a turn`, true);
     }
+  },
+
+  barkSkin(ctx) {
+    const { u, state, skill, getEff } = ctx;
+    const vit = Math.max(1, Math.floor(getEff(u, 'vit') / 4));
+    for (const unit of [u, ...unitsAround(state.units, u, skill)]) {
+      ctx.buff(unit, { vit }, unit === u ? 3 : 2);
+      ctx.statText(unit.x, unit.y, `+${vit} VIT`, true);
+    }
+    ctx.debuff(u, { rest: true }, 3);
   },
 };

@@ -9,9 +9,12 @@
 
 import { forecastSkill } from './forecast.js';
 import { canReachEnemy, getEnemiesInRangeFrom, hpRatio, livingEnemies } from './helpers.js';
+import { unitsAround } from '../sim/area.js';
 import { guardedBy } from '../sim/temp-effects.js';
 
 const WORTH_DEBUFFING_HP = 0.5;
+/** So many allies about to fight, besides the unit itself, make up for a lost turn. */
+const WORTH_COVERING = 2;
 
 /** Buffs that take the place of an attack, and when that is worth it. */
 const WORTH_IT = {
@@ -24,11 +27,12 @@ const WORTH_IT = {
   /** Only for as long as the unit can take it. */
   link: (_state, unit) => hpRatio(unit) >= 0.5,
   bearForm: (state, unit) => [unit, ...guardedBy(state.units, unit)].some((u) => hpRatio(u) <= 0.7),
+  barkSkin: (state, unit, skill) => unitsAround(state.units, unit, skill).filter((ally) => canReachEnemy(state, ally)).length >= WORTH_COVERING,
 };
 
 /** Skills that also hurt, and steals that last, are not held back by these rules. */
 export function mayUseStatus(state, unit, target, skill) {
-  if (WORTH_IT[skill.effectKey]?.(state, unit) === false) return false;
+  if (WORTH_IT[skill.effectKey]?.(state, unit, skill) === false) return false;
   const { effects, damage } = forecastSkill(unit, target, skill);
   if (!effects.length || damage > 0) return true;
   const received = effects.filter((e) => e.on === target);

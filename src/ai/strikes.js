@@ -31,7 +31,7 @@ export function inRange(world, target, range) {
 /** @param {number} [rounds] how many more rounds the match can last */
 export function listStrikes(state, unit, aims = NO_AIMS, rounds) {
   const usable = usableSkills(state, unit), skills = usable.filter((s) => s.target === 'enemy');
-  const blasts = usable.filter((s) => s.radius && mayPayHp(unit, s)).map((s) => blast(state, unit, s, aims));
+  const blasts = usable.filter((s) => s.affects === 'enemy' && mayPayHp(unit, s)).map((s) => blast(state, unit, s, aims));
   return blasts.concat(livingEnemies(state, unit).flatMap((target) => {
     const attack = strike(state, unit, target, aims, forecastAttack(unit, target));
     const finishes = (tile) => attack.reaches(tile) && attack.worth(tile).kills;

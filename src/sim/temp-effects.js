@@ -55,6 +55,13 @@ export function endures(unit) {
   return !!unit.tempBuffs?.some((e) => e.endure);
 }
 
+/** Whoever owes a turn pays with this one, however long ago that was. Returns whether they did. */
+export function payTurn(unit) {
+  const owes = !!unit.tempDebuffs?.some((e) => e.rest);
+  if (owes) unit.tempDebuffs = unit.tempDebuffs.filter((e) => !e.rest);
+  return owes;
+}
+
 /** The hero whose art the unit is shown with. */
 export function lookOf(unit) {
   return unit.tempBuffs?.findLast((e) => e.look)?.look ?? unit.class;

@@ -2,7 +2,7 @@
 // original game. `ctx.damage(victim, d, { heal, spell })` centralizes the hit
 // roll, floating text, vodoo mirror, and death handling.
 
-import { enemiesAround } from '../blast.js';
+import { unitsAround } from '../area.js';
 
 export const damageEffects = {
   arcaneBolt(ctx) {
@@ -163,10 +163,17 @@ export const damageEffects = {
   repent(ctx) {
     const { u, state, skill, getEff } = ctx;
     const power = (u.hp + u.mp) * 0.5;
-    for (const foe of enemiesAround(state.units, u, skill.radius)) {
+    for (const foe of unitsAround(state.units, u, skill)) {
       ctx.damage(foe, Math.max(1, Math.floor(power - (getEff(foe, 'int') * 0.2 + getEff(foe, 'luk') * 0.1))), { spell: true });
     }
     u.mp = 0;
     ctx.damage(u, u.hp, { selfCost: true });
+  },
+
+  crushingBough(ctx) {
+    const { u, t, getEff } = ctx;
+    if (!t) return;
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.6 + getEff(u, 'vit') * 0.3 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    ctx.damage(t, d, { spell: true });
   },
 };

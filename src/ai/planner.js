@@ -19,6 +19,7 @@ import {
 } from './helpers.js';
 import { FACING_BACK_MULT } from '../sim/combat.js';
 import { getAvailableSkills } from '../sim/skills.js';
+import { unitsAround } from '../sim/area.js';
 import { endurance } from '../sim/mp-shield.js';
 import { vodooTargets } from '../sim/temp-effects.js';
 
@@ -156,11 +157,12 @@ function listActions(state, unit, aims, danger) {
 
 /** @param {number} chance what the target gets to do because of it */
 function supportAction(state, unit, target, skill, rounds, enemies, chance) {
-  const f = forecastSkill(unit, target, skill, rounds);
+  const f = forecastSkill(unit, target, skill, rounds, skill.radius && unitsAround(state.units, unit, skill));
   const care = (hp, u) => hp * W.heal * (needsHealing(u) ? W.urgentHeal : 1);
   let value = care(f.heal, target) + care(f.selfHeal - f.selfCost, unit) + f.status + chance;
   if (skill.effectKey === 'reanimate') value += W.reanimate;
   if (skill.effectKey === 'rapid') value += Math.max(0, ...enemies.map((e) => { const a = forecastAttack(unit, e); return a.damage * a.chance; })) * 0.6;
+  if (f.effects.some((e) => e.stats.rest)) value -= bestChance(state, unit).value; // the turn it loses
   const urgent = (f.heal > 0 && needsHealing(target)) || (f.selfHeal > f.selfCost && needsHealing(unit));
   return {
     target,

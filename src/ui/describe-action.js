@@ -3,7 +3,7 @@
 
 import { forecastAttack, forecastSkill } from '../ai/forecast.js';
 import { estimateHitChance } from '../ai/helpers.js';
-import { enemiesAround } from '../sim/blast.js';
+import { unitsAround } from '../sim/area.js';
 import { directionalMultiplier, FACING_BACK_MULT, FACING_FRONT_MULT, FACING_SIDE_MULT, resolvePush } from '../sim/combat.js';
 import { endurance, takeDamage } from '../sim/mp-shield.js';
 import { guardOf, guardShare, linkedHit, shareHit, strikesTwice, vodooLinked, vodooTargets } from '../sim/temp-effects.js';
@@ -20,11 +20,12 @@ export function describeCost({ cost, hpCost, allIn }) {
   return [cost && `${cost} MP`, hpCost && `${hpCost} HP`].filter(Boolean).join(' + ') || 'Free';
 }
 
-/** What a skill that hits all around does to each enemy it catches. */
-function describeBlast(state, unit, skill) {
-  const caught = enemiesAround(state.units, unit, skill.radius);
-  if (!caught.length) return [{ label: 'No enemy in reach', tone: 'bad' }];
-  return caught.map((foe) => {
+/** Whom a skill that reaches all around finds there, and what it does to enemies. */
+function describeArea(state, unit, skill) {
+  const found = unitsAround(state.units, unit, skill);
+  if (!found.length) return [{ label: `No ${skill.affects} in reach`, tone: 'bad' }];
+  if (skill.affects === 'ally') return found.map((ally) => ({ label: `Reaches ${ally.name}`, tone: 'good' }));
+  return found.map((foe) => {
     const { damage } = forecastSkill(unit, unit, skill, undefined, [{ ...foe, x: unit.x, y: unit.y }]);
     const hit = Math.max(1, Math.round(damage * directionalMultiplier(unit, foe)));
     return { label: hit >= endurance(foe) ? `Defeats ${foe.name}` : `${foe.name} takes ${hit}`, tone: 'good' };
@@ -51,7 +52,8 @@ export function describeAction(state, unit, target, skill = null) {
   if (lost.mp > 0) notes.push({ label: `Takes ${lost.mp} MP before HP`, tone: 'bad' });
   if (each > 0 && sharing) notes.push({ label: `Vodoo costs ${sharing > 1 ? `${sharing} of your units ${each} HP each` : `one of your units ${each} HP`}`, tone: 'bad' });
   if (passed > 0) notes.push({ label: `${guard.name} takes ${passed} of it`, tone: 'bad' });
-  if (skill?.radius) notes.push(...describeBlast(state, unit, skill));
+  if (skill?.radius) notes.push(...describeArea(state, unit, skill));
+  if (f.effects.some((e) => e.stats.rest)) notes.push({ label: 'You lose your next turn', tone: 'bad' });
   const linked = foe ? vodooLinked(state.units, target) : [];
   if (linked.length && linkedHit(damage) > 0) notes.push({ label: `Vodoo deals ${linkedHit(damage)} to ${linked.length > 1 ? `${linked.length} more enemies` : linked[0].name}`, tone: 'good' });
   if (slam > 0) notes.push({ label: `Pushed into an obstacle for ${slam} more`, tone: 'good' });

@@ -1,14 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { EventBus } from '../src/core/events.js';
 import { GameController } from '../src/sim/commands.js';
-import { applyDamage } from '../src/sim/combat.js';
+import { CLASS_SKILLS } from '../src/data/skills.js';
+import { applyDamage, basicDamage } from '../src/sim/combat.js';
 import { getAvailableSkills, getSkillTargetTiles } from '../src/sim/skills.js';
 import { GameState } from '../src/sim/state.js';
 import { reanimateDeadUnit } from '../src/sim/summon.js';
 import { guardOf, lookOf } from '../src/sim/temp-effects.js';
 import { createUnit, getEffectiveStat } from '../src/sim/unit.js';
 import { bestChance, listStrikes } from '../src/ai/strikes.js';
+import { forecastSkill } from '../src/ai/forecast.js';
 import { mayPayHp } from '../src/ai/hp-rules.js';
+import { mayUseStatus } from '../src/ai/status-rules.js';
 import { describeAction } from '../src/ui/describe-action.js';
 import { flatWorld } from './helpers.js';
 
@@ -181,5 +184,66 @@ describe('Fallen', () => {
     expect(caught.length).toBe(3);
     expect(reaches({ gx: 2, gy: 2 })).toBe(false);
     expect(bestChance(state, fallen).value).toBeGreaterThan(0);
+  });
+});
+
+describe('Treant', () => {
+  it('shares a quarter of his VIT with allies within three tiles for two of their turns', async () => {
+    const { state, all: [treant, near, far, foe], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 7], [1, 'ghoul', 5, 9], [2, 'knight', 6, 5]);
+    const units = [treant, near, far, foe], before = units.map((u) => getEffectiveStat(u, 'vit'));
+    const gained = () => units.map((u, i) => getEffectiveStat(u, 'vit') - before[i]);
+    const quarter = Math.floor(treant.vit / 4);
+    await cast('Bark Skin');
+    expect(gained()).toEqual([quarter, quarter, 0, 0]);
+    const untilHer = async () => { do await end(); while (state.getActiveUnit() !== near); };
+    await untilHer();
+    await untilHer();
+    expect(gained()).toEqual([quarter, quarter, 0, 0]); // her second turn
+    await end();
+    expect(gained()).toEqual([quarter, 0, 0, 0]);
+  });
+
+  it('loses exactly one turn for it', async () => {
+    const { state, all: [treant], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 6], [2, 'knight', 9, 9]);
+    const turns = [];
+    await cast('Bark Skin');
+    for (let i = 0; i < 7; i++) { await end(); turns.push(state.getActiveUnit().class); }
+    expect(turns).toEqual(['mage', 'knight', 'knight', 'mage', 'knight', 'mage', 'treant']); // the quickest first from round 2
+    expect([treant.tempDebuffs, state.round, state.turnCount]).toEqual([[], 3, 8]);
+  });
+
+  it('loses only one turn when somebody else made him do it', async () => {
+    const { state, all: [, treant], cast, end } = battle([1, 'demon', 5, 5], [1, 'treant', 6, 6], [2, 'knight', 9, 9]);
+    await cast('Possess', treant);
+    await cast('Bark Skin');
+    await end(); await end();
+    expect(state.getActiveUnit().class).toBe('knight');
+    expect(treant.tempDebuffs).toEqual([]);
+    await end(); await end(); await end();
+    expect(state.getActiveUnit()).toBe(treant);
+  });
+
+  it('never misses with Crushing Bough, and hits harder than he throws', async () => {
+    const { all: [treant, ninja], cast } = battle([1, 'treant', 5, 5], [2, 'ninja', 6, 5]);
+    ninja.facing = { dx: 0, dy: 0 };
+    ninja.agi = 99;
+    const hp = ninja.hp, expected = forecastSkill(treant, ninja, CLASS_SKILLS.treant[1]);
+    await cast('Crushing Bough', ninja);
+    expect(hp - ninja.hp).toBe(Math.min(hp, expected.damage));
+    expect(expected.dodgeable).toBe(false);
+    expect(expected.damage).toBeGreaterThan(basicDamage(treant, ninja));
+  });
+
+  it('is told what Bark Skin reaches and costs him', () => {
+    const { state, all: [treant], skill } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 6], [2, 'knight', 6, 5]);
+    const labels = describeAction(state, treant, treant, skill(treant, 'Bark Skin')).notes.map((n) => n.label);
+    expect(labels).toEqual(['Reaches Mage', 'You lose your next turn']);
+  });
+
+  it('is only worth a turn to the CPU when it covers two allies about to fight', () => {
+    const allies = [[1, 'mage', 5, 4], [1, 'monk', 6, 5]];
+    const may = (...units) => { const { state, all: [treant], skill } = battle([1, 'treant', 5, 5], ...units); return mayUseStatus(state, treant, treant, skill(treant, 'Bark Skin')); };
+    expect(may(...allies, [2, 'ghoul', 8, 5])).toBe(true);
+    expect(may(...allies.slice(1), [2, 'ghoul', 8, 5])).toBe(false);
   });
 });

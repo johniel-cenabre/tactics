@@ -5,7 +5,7 @@
 import { hurtLinked, passToGuard } from './combat.js';
 import { takeDamage } from './mp-shield.js';
 import { getEffectiveStat, growLevel, isInFight } from './unit.js';
-import { countDownEffects, effectTotal, lookOf } from './temp-effects.js';
+import { countDownEffects, effectTotal, lookOf, payTurn } from './temp-effects.js';
 import { TileType } from '../world/tile-types.js';
 import { centerStanding } from './center.js';
 import { buildInitiativeOrder, getUp, handleUnitDeath } from './summon.js';
@@ -101,6 +101,12 @@ export function endTurn(ctx) {
         ctx.emit('unitStatsChanged', { unit: starting });
       }
     }
+  }
+
+  if (starting && starting.hp > 0 && payTurn(starting)) {
+    ctx.emit('floatingText', { gx: starting.x, gy: starting.y, text: 'Loses this turn', kind: 'debuff' });
+    ctx.emit('unitStatsChanged', { unit: starting });
+    return endTurn(ctx);
   }
 
   state.currentPlayer = starting && starting.hp > 0 ? starting.player : 1;

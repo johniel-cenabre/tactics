@@ -4,7 +4,7 @@ export const CLASS_KEYS = [
   'knight', 'mage', 'monk', 'ghoul', 'lancer', 'hunter', 'assassin', 'berserker',
   'witch', 'ninja', 'samurai', 'werewolf', 'paladin', 'exorcist', 'bandit', 'ranger',
   'blacksmith', 'alchemist', 'vampire', 'necromancer', 'barbarian', 'cannibal', 'shaman',
-  'oracle', 'amazon', 'gladiator', 'druid', 'demon', 'fallen',
+  'oracle', 'amazon', 'gladiator', 'druid', 'demon', 'fallen', 'treant',
 ];
 
 // `gender` matches the hero's reference art and sprite body.

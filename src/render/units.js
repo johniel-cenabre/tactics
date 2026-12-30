@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { TILE_SIZE } from '../config.js';
 import { linear } from '../core/tween.js';
 import { attackLook, skillLook } from '../data/battle-fx.js';
-import { enemiesAround } from '../sim/blast.js';
+import { unitsAround } from '../sim/area.js';
 import { lookOf } from '../sim/temp-effects.js';
 import { BASIC_STRENGTH } from './effects.js';
 import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
@@ -803,7 +803,7 @@ export class UnitRenderer {
     }
     if (!onSelf) this._aim(fig, target);
     const shared = !onSelf && skill?.target === 'ally'; // both the caster and the ally gain
-    const caught = skill?.radius ? enemiesAround(this.state.units, unit, skill.radius) : [];
+    const caught = skill?.radius ? unitsAround(this.state.units, unit, skill) : [];
     await this._cast(fig, look.color, async () => {
       if (caught.length) this.fx.ripple(fig.position, { color: look.accent, scale: skill.radius * 2 });
       if (shared && stage) await this.fx.stream(fig.position, this._posOf(target), light);

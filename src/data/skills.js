@@ -6,7 +6,8 @@
 //   level (unlock), effectKey (dispatch key),
 //   hpCost? (HP the caster pays, to the last if need be: the skill list warns the player,
 //   and only the CPU holds back, see ai/hp-rules.js)
-//   allIn? (costs all HP and MP), radius? (hits every enemy this many tiles around the caster),
+//   allIn? (costs all HP and MP), radius? (reaches everybody on the side it `affects`, 'enemy'
+//   or 'ally', this many tiles around the caster),
 //   notSelf? (an ally skill for somebody else), possessed? (only for an ally under Possess,
 //   who casts it with the level and MP of the one who took them over)
 //
@@ -128,7 +129,11 @@ export const CLASS_SKILLS = {
   ],
   fallen: [
     { name: 'Unholy Light', description: 'Deal INT+LUK-based damage to both HP and MP', cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'unholyLight' },
-    { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 3 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 3, level: 2, effectKey: 'repent' },
+    { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 3 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 3, affects: 'enemy', level: 2, effectKey: 'repent' },
+  ],
+  treant: [
+    { name: 'Bark Skin', description: 'You and allies within 3 tiles gain a quarter of your VIT for 2 turns, but you lose your next turn', cost: 2, target: 'self', range: 0, radius: 3, affects: 'ally', level: 1, effectKey: 'barkSkin' },
+    { name: 'Crushing Bough', description: 'Deal STR+VIT-based damage to one enemy. Never misses', cost: 5, target: 'enemy', range: 1, level: 2, effectKey: 'crushingBough' },
   ],
 };
 

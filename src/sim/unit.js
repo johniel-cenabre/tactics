@@ -110,10 +110,10 @@ function statusEntries(effects = []) {
     .map((e) => ({ name: getSkillEffectDisplayTitle(e.effectKey), detail: statusDetail(e) }));
 }
 
-function statusDetail({ poison, heal, form, mpShield }) {
+function statusDetail({ poison, heal, form, mpShield, rest }) {
   if (poison > 0) return `${poison} dmg/turn`;
   if (heal > 0) return `${heal} HP/turn`;
-  return [form && CLASSES[form].name, mpShield && 'MP as HP'].filter(Boolean).join(', ');
+  return [form && CLASSES[form].name, mpShield && 'MP as HP', rest && 'loses next turn'].filter(Boolean).join(', ');
 }
 
 /** Plain serializable snapshot for the UI store (no functions/meshes). */
