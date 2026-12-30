@@ -36,8 +36,8 @@ export const CLASSES = {
   oracle:     { name: 'Oracle',     gender: 'female', role: 'support',  hp: 19, maxHp: 19, mp: 19, maxMp: 19, str: 5,  agi: 7,  vit: 4,  dex: 10, luk: 14, int: 10, range: 3 },
   amazon:     { name: 'Amazon',     gender: 'female', role: 'ranged',   hp: 23, maxHp: 23, mp: 5,  maxMp: 5,  str: 11, agi: 9,  vit: 11, dex: 7,  luk: 4,  int: 3,  range: 3 },
   gladiator:  { name: 'Gladiator',  gender: 'female', role: 'melee',    hp: 23, maxHp: 23, mp: 8,  maxMp: 8,  str: 12, agi: 11, vit: 10, dex: 9,  luk: 7,  int: 5,  range: 2 },
-  druid:      { name: 'Druid',      gender: 'male',   role: 'support',  hp: 22, maxHp: 22, mp: 13, maxMp: 13, str: 6,  agi: 7,  vit: 12, dex: 8,  luk: 11, int: 8,  range: 2 },
+  druid:      { name: 'Druid',      gender: 'male',   role: 'support',  hp: 22, maxHp: 22, mp: 13, maxMp: 13, str: 9,  agi: 7,  vit: 12, dex: 8,  luk: 11, int: 8,  range: 2 },
   demon:      { name: 'Demon',      gender: 'female', role: 'caster',   hp: 20, maxHp: 20, mp: 19, maxMp: 19, str: 4,  agi: 9,  vit: 6,  dex: 6,  luk: 6,  int: 9,  range: 1 },
   fallen:     { name: 'Fallen',     gender: 'female', role: 'caster',   hp: 18, maxHp: 18, mp: 17, maxMp: 17, str: 8,  agi: 10, vit: 3,  dex: 11, luk: 2,  int: 12, range: 2 },
-  treant:     { name: 'Treant',     gender: 'male',   role: 'ranged',   hp: 29, maxHp: 29, mp: 6,  maxMp: 6,  str: 13, agi: 2,  vit: 14, dex: 5,  luk: 5,  int: 1,  range: 9 },
+  treant:     { name: 'Treant',     gender: 'male',   role: 'ranged',   hp: 29, maxHp: 29, mp: 6,  maxMp: 6,  str: 17, agi: 2,  vit: 14, dex: 5,  luk: 10, int: 1,  range: 9 },
 };

@@ -822,6 +822,38 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   color: var(--amber);
   font-weight: 600;
 }
+turn-timer {
+  display: contents;
+}
+.turn-timer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: 700 1.375rem/1 var(--text);
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-light);
+}
+.turn-timer .icon {
+  width: 20px;
+  height: 20px;
+}
+.turn-timer.theirs {
+  color: var(--parchment-dim);
+}
+.turn-timer.low {
+  color: #ffb4ac;
+  animation: time-low 1s ease-in-out infinite;
+}
+@keyframes time-low {
+  50% {
+    opacity: 0.55;
+  }
+}
+.hud-order .turn-timer {
+  padding-left: 14px;
+  border-left: 1.5px solid rgb(201 155 78 / 0.4);
+}
 .hud-buttons {
   grid-column: 3;
   justify-self: end;
@@ -1540,6 +1572,17 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   .hud-round strong {
     font-size: 0.8125rem;
   }
+  .turn-timer {
+    font-size: 1rem;
+    gap: 3px;
+  }
+  .turn-timer .icon {
+    width: 15px;
+    height: 15px;
+  }
+  .hud-order .turn-timer {
+    padding-left: 8px;
+  }
   .hud-left {
     position: relative;
     display: flex;
@@ -1928,7 +1971,8 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
 .combat-text-float.miss {
   color: #ffffff;
 }
-.combat-text-float.damage {
+.combat-text-float.damage,
+.combat-text-float.link {
   color: #ff6a5e;
 }
 .combat-text-float.mana {
@@ -2199,6 +2243,9 @@ body:has(#mode-select, #story-select, #game-over, #online-connect-overlay, .draf
   margin-top: 11px;
   font-size: 1.125rem;
   text-align: center;
+}
+.draft-placement .turn-timer {
+  margin-top: 8px;
 }
 @media (max-height: 520px), (max-width: 760px) {
   .draft-panel {

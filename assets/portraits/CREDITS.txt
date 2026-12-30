@@ -10,7 +10,8 @@ model (BSD 3-Clause, https://github.com/xinntao/Real-ESRGAN), with softer shadin
 larger eyes added in code for this game.
 
 The gladiator, druid, demon, fallen and treant were made differently, after their sprites.
-The first four are built from parts of the portraits above (gladiator: ninja, mage, monk;
+The first four are built from parts of the portraits above (gladiator: assassin, lancer, oracle,
+monk, amazon, mage;
 druid: monk, ghoul, barbarian, mage; demon: amazon, vampire; fallen: mage). Their weapons, horns, wings
 and wreath, like the whole treant, were modeled and drawn in code for this game.
 

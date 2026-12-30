@@ -116,24 +116,24 @@ export const CLASS_SKILLS = {
     { name: 'Rapid', description: 'Double attack for 1 turn', cost: 5, target: 'self', range: 0, level: 3, effectKey: 'rapid' },
   ],
   gladiator: [
-    { name: 'Charge', description: 'Halve your VIT and add as much to your STR until the end of your next turn', cost: 0, target: 'self', range: 0, level: 2, effectKey: 'charge' },
-    { name: 'Endure', description: 'For 3 turns, if you fall you get up again on your next turn with 1 HP', cost: 4, target: 'self', range: 0, level: 3, effectKey: 'endure' },
+    { name: 'Charge', description: 'Halve your VIT and add as much to your STR until the end of your next turn', cost: 3, target: 'self', range: 0, level: 2, effectKey: 'charge' },
+    { name: 'Endure', description: 'For 3 turns, if you fall you get up again on your next turn with 1 HP', cost: 7, target: 'self', range: 0, level: 3, effectKey: 'endure' },
   ],
   druid: [
-    { name: 'Link', description: 'For 5 turns, take 40% of the damage an ally would take. Works for several allies at once', cost: 4, target: 'ally', notSelf: true, range: 4, level: 2, effectKey: 'link' },
-    { name: 'Bear Form', description: 'Turn into a bear for 3 turns and regain HP each turn based on your MP. Linked allies regain half as much', cost: 7, target: 'self', range: 0, level: 3, effectKey: 'bearForm' },
+    { name: 'Link', description: 'For 5 turns, split the damage an ally takes: 70% to them, 30% to you. Works for several allies at once', cost: 4, target: 'ally', notSelf: true, range: 4, level: 2, effectKey: 'link' },
+    { name: 'Bear Form', description: 'Turn into a bear for 3 turns and regain HP each turn based on your MP. Linked allies regain half as much', cost: 6, target: 'self', range: 0, level: 3, effectKey: 'bearForm' },
   ],
   demon: [
-    { name: 'Possess', description: 'Take control of an ally, who moves and acts right away, for -3 HP', cost: 3, hpCost: 3, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
+    { name: 'Possess', description: 'Take control of an ally, who moves and acts right away, for -2 HP', cost: 3, hpCost: 2, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
     { name: 'Hell Fire', description: 'Only for an ally under Possess, with your MP: deal damage based on your INT, and burn for 2 turns based on your LUK', cost: 3, target: 'enemy', possessed: true, range: 1, level: 2, effectKey: 'hellFire' },
   ],
   fallen: [
     { name: 'Unholy Light', description: 'Deal INT+LUK-based damage to both HP and MP', cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'unholyLight' },
-    { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 3 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 3, affects: 'enemy', level: 2, effectKey: 'repent' },
+    { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 4 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 4, affects: 'enemy', level: 2, effectKey: 'repent' },
   ],
   treant: [
-    { name: 'Bark Skin', description: 'You and allies within 3 tiles gain a quarter of your VIT for 2 turns, but you lose your next turn', cost: 2, target: 'self', range: 0, radius: 3, affects: 'ally', level: 1, effectKey: 'barkSkin' },
-    { name: 'Crushing Bough', description: 'Deal STR+VIT-based damage to one enemy. Never misses', cost: 5, target: 'enemy', range: 1, level: 2, effectKey: 'crushingBough' },
+    { name: 'Bark Skin', description: 'You and allies within 4 tiles gain a quarter of your VIT for 2 turns, but you lose your next turn', cost: 2, target: 'self', range: 0, radius: 4, affects: 'ally', level: 1, effectKey: 'barkSkin' },
+    { name: 'Crushing Bough', description: 'Deal STR+VIT-based damage to one enemy. Never misses', cost: 4, target: 'enemy', range: 1, level: 2, effectKey: 'crushingBough' },
   ],
 };
 

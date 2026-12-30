@@ -68,7 +68,7 @@ export function lookOf(unit) {
 }
 
 /** Share of a linked ally's damage that the Druid takes in their place. */
-const GUARD_SHARE = 0.4;
+const GUARD_SHARE = 0.3;
 
 /** The living unit that takes part of this unit's damage, if any. */
 export function guardOf(units, unit) {

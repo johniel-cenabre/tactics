@@ -39,9 +39,9 @@ export const specialEffects = {
   },
 
   possess(ctx) {
-    const { u, t } = ctx;
+    const { u, t, skill } = ctx;
     if (!t) return;
-    ctx.damage(u, 3, { selfCost: true });
+    ctx.damage(u, skill.hpCost, { selfCost: true });
     if (u.hp > 0) ctx.possess?.(t);
   },
 

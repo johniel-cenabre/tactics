@@ -76,7 +76,7 @@ describe('Gladiator', () => {
 });
 
 describe('Druid', () => {
-  it('takes 40% of what linked allies take, but not the other way round', async () => {
+  it('takes 30% of what linked allies take, but not the other way round', async () => {
     const { state, all: [druid, mage, ghoul, foe], cast, end, hit, controller } = battle([1, 'druid', 1, 1], [1, 'mage', 2, 2], [1, 'ghoul', 1, 3], [2, 'knight', 9, 9]);
     await cast('Link', druid);
     expect(guardOf(state.units, druid)).toBe(null);
@@ -85,9 +85,9 @@ describe('Druid', () => {
     await cast('Link', ghoul);
     const before = [druid.hp, mage.hp, ghoul.hp];
     hit(foe, mage, 10);
-    expect([druid.hp, mage.hp, ghoul.hp]).toEqual([before[0] - 4, before[1] - 6, before[2]]);
+    expect([druid.hp, mage.hp, ghoul.hp]).toEqual([before[0] - 3, before[1] - 7, before[2]]);
     hit(foe, druid, 5);
-    expect([druid.hp, mage.hp]).toEqual([before[0] - 9, before[1] - 6]);
+    expect([druid.hp, mage.hp]).toEqual([before[0] - 8, before[1] - 7]);
     expect(controller.state.phase).toBe('playing');
     await end();
   });
@@ -115,7 +115,7 @@ describe('Demon', () => {
     expect(getSkillTargetTiles(state, demon, skill(demon, 'Possess')).map((t) => t.targetUnit)).toEqual([knight]);
     const { hp, mp } = demon;
     await cast('Possess', knight);
-    expect([demon.hp, demon.mp]).toEqual([hp - 3, mp - 3]);
+    expect([demon.hp, demon.mp]).toEqual([hp - 2, mp - 3]);
     expect([state.getActiveUnit(), state.hasMoved, state.hasAttacked, state.turnCount]).toEqual([knight, false, false, 0]);
     await controller.dispatch({ type: 'move', unitId: knight.id, toGx: 4, toGy: 2 });
     expect(skill(knight, 'Hell Fire').disabled).toBe(false);
@@ -160,8 +160,8 @@ describe('Fallen', () => {
     expect(fallen.mp).toBeLessThan(fallen.maxMp);
   });
 
-  it('gives its life to hurt everyone within three tiles', async () => {
-    const { state, all: [fallen, near, edge, far, ally], cast } = battle([1, 'fallen', 5, 5], [2, 'knight', 5, 6], [2, 'ghoul', 7, 6], [2, 'mage', 7, 7], [1, 'monk', 4, 5]);
+  it('gives its life to hurt everyone within four tiles', async () => {
+    const { state, all: [fallen, near, edge, far, ally], cast } = battle([1, 'fallen', 5, 5], [2, 'knight', 5, 6], [2, 'ghoul', 7, 7], [2, 'mage', 7, 8], [1, 'monk', 4, 5]);
     const full = [near, edge, far, ally].map((u) => u.hp);
     const preview = describeAction(state, fallen, fallen, getAvailableSkills(state, fallen)[1]);
     expect(preview.cost).toBe('All HP and MP');
@@ -174,13 +174,13 @@ describe('Fallen', () => {
   });
 
   it('is a last resort for the CPU, set off where it catches the most enemies', () => {
-    const { state, all: [fallen] } = battle([1, 'fallen', 2, 2], [2, 'knight', 8, 5], [2, 'ghoul', 8, 7], [2, 'mage', 7, 6], [2, 'witch', 2, 5]);
+    const { state, all: [fallen] } = battle([1, 'fallen', 2, 2], [2, 'knight', 8, 5], [2, 'ghoul', 8, 7], [2, 'mage', 7, 6], [2, 'witch', 0, 3]);
     const skill = getAvailableSkills(state, fallen)[1];
     expect(mayPayHp(fallen, skill)).toBe(false);
     fallen.hp = Math.floor(fallen.maxHp * 0.25);
     expect(mayPayHp(fallen, skill)).toBe(true);
     const { spot, reaches } = listStrikes(state, fallen).find((s) => s.dies);
-    const caught = state.units.filter((u) => u.player === 2 && Math.abs(u.x - spot.gx) + Math.abs(u.y - spot.gy) <= 3);
+    const caught = state.units.filter((u) => u.player === 2 && Math.abs(u.x - spot.gx) + Math.abs(u.y - spot.gy) <= skill.radius);
     expect(caught.length).toBe(3);
     expect(reaches({ gx: 2, gy: 2 })).toBe(false);
     expect(bestChance(state, fallen).value).toBeGreaterThan(0);
@@ -188,8 +188,8 @@ describe('Fallen', () => {
 });
 
 describe('Treant', () => {
-  it('shares a quarter of his VIT with allies within three tiles for two of their turns', async () => {
-    const { state, all: [treant, near, far, foe], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 7], [1, 'ghoul', 5, 9], [2, 'knight', 6, 5]);
+  it('shares a quarter of his VIT with allies within four tiles for two of their turns', async () => {
+    const { state, all: [treant, near, far, foe], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 8], [1, 'ghoul', 5, 10], [2, 'knight', 6, 5]);
     const units = [treant, near, far, foe], before = units.map((u) => getEffectiveStat(u, 'vit'));
     const gained = () => units.map((u, i) => getEffectiveStat(u, 'vit') - before[i]);
     const quarter = Math.floor(treant.vit / 4);
