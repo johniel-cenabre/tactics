@@ -1,7 +1,8 @@
 // Draft AI: produces draftPick / draftPlace intents for CPU-controlled players.
 // Preferences: strongest, balanced lineup, tanky, aggressive, scout, ranged, caster,
-// custom and random. All but random rank heroes by the win rates that balancing
-// measured. It only decides; the command bus applies.
+// custom and random. Styles like tanky go by the hero's stats, and by the win rates that
+// balancing measured between equals; the rest but random go by win rates.
+// It only decides; the command bus applies.
 
 import { CLASS_KEYS, CLASSES } from '../data/classes.js';
 import {
@@ -13,8 +14,6 @@ import { pickPlacementTile } from './helpers.js';
 
 /** 'strongest' picks at random among this many top classes, so line-ups vary. */
 const STRONGEST_POOL = 3;
-/** A style takes the strongest of this many heroes that suit it best. */
-const STYLE_POOL = 3;
 
 export class DraftAI {
   constructor({ state, controller, bus, isCPU }) {
@@ -92,8 +91,8 @@ export function standInPick(state) {
 }
 
 /**
- * The class to draft next. Every preference except 'random' decides which heroes fit, and
- * then goes by their win rates in the latest balancing run.
+ * The class to draft next. Every preference except 'random' decides which heroes fit best,
+ * and then goes by their win rates in the latest balancing run.
  * @param {object} opts
  * @param {string} opts.preference any AI_DRAFT_PREFERENCE_OPTIONS value but 'auto'
  * @param {string[]} opts.available
@@ -108,16 +107,14 @@ export function chooseClass({ preference, available, lineup, lineupSize, rng }) 
   if (preference === 'random') return anyOf(available);
   if (preference === 'strongest') return anyOf(byWinRate(available).slice(0, STRONGEST_POOL));
   if (preference === 'custom') return AI_DRAFT_CUSTOM_ORDER.find((k) => available.includes(k)) ?? available[0];
-  if (DRAFT_STYLE_STATS[preference]) return byWinRate(bestSuited(available, DRAFT_STYLE_STATS[preference]))[0];
+  if (DRAFT_STYLE_STATS[preference]) return bestSuited(available, DRAFT_STYLE_STATS[preference]);
   return byWinRate(mostNeeded(available, lineup, lineupSize))[0];
 }
 
-/** The few heroes with the most of a style's stats. */
+/** The hero with the most of a style's stats; the strongest of those who have the same. */
 function bestSuited(available, [first, second]) {
-  const stat = (k, key) => CLASSES[k][key] ?? 0;
-  return [...available]
-    .sort((a, b) => stat(b, first) - stat(a, first) || stat(b, second) - stat(a, second))
-    .slice(0, STYLE_POOL);
+  const more = (stat) => (a, b) => (CLASSES[b][stat] ?? 0) - (CLASSES[a][stat] ?? 0);
+  return byWinRate(available).sort((a, b) => more(first)(a, b) || more(second)(a, b))[0];
 }
 
 /** The heroes whose role a balanced lineup lacks most. */

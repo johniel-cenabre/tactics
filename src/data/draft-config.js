@@ -25,7 +25,7 @@ export function byWinRate(classKeys) {
 /** When preference is 'custom', AI picks first available from this order. */
 export const AI_DRAFT_CUSTOM_ORDER = byWinRate(CLASS_KEYS);
 
-/** What the style preferences look for in a hero: this stat first, then the other. */
+/** What the style preferences look for in a hero: this stat first, then the other, then its win rate. */
 export const DRAFT_STYLE_STATS = {
   tanky: ['hp', 'vit'],
   aggressive: ['str', 'agi'],
