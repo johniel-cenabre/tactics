@@ -41,5 +41,6 @@ export const AI_WEIGHTS = {
   center: 14,          // holding the center when time runs out
   powerup: 4,
   company: 0.15,       // per tile between a supporter and the nearest ally
+  whim: 1,             // how far short of the best a move in the opening may fall
   formation: 0.6,      // per tile a caster or ranged hero is away from the army or ahead of its front
 };

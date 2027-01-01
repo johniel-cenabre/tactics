@@ -33,12 +33,12 @@ export function bindStore(state, bus, rally) {
       allIn: !!s.allIn,
       deadly: !!s.allIn || s.hpCost >= unit.hp, // paying for it takes the last HP
       paidBy: s.lender?.name ?? null,
-      forPossessed: !!s.possessed && !s.lender,
       level: s.level || 1,
       range: s.range || 0,
       description: s.description || '',
-      disabled: !!s.disabled,
-      locked: (s.lender ?? unit).level < (s.level || 1),
+      disabled: s.disabled,
+      missing: s.missing,
+      locked: s.missing === 'level',
       target: s.target,
     }));
   };

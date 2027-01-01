@@ -9,6 +9,7 @@ import { getEffectiveStat, facingToward, moveTiles } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
 import { basicDamage, directionalMultiplier, evasion } from '../sim/combat.js';
 import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
+import { whim } from './whim.js';
 
 export const LOW_HP_THRESHOLD = 0.25;
 export const CRITICAL_HP_RATIO = 0.03;
@@ -20,7 +21,7 @@ export const HEAL_KEYS = new Set(['chakra', 'sacrifice']);
 export const BUFF_KEYS = new Set([
   'brave', 'focus', 'bloodlust', 'iaido', 'howl', 'mantra', 'sanctuary', 'windWalk',
   'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'spiritForm', 'charge', 'endure', 'link', 'bearForm',
-  'barkSkin',
+  'entangle',
 ]);
 export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'vodoo', 'hex']);
 export const PERMANENT_DEBUFF_KEYS = new Set([
@@ -434,7 +435,7 @@ export function moveTowardTargets(state, unit, targets, reachableTiles, occupied
     const tile = bestAttackingTile(state, unit, reachableTiles.filter((t) => goals.has(state.tileKey(t.gx, t.gy))));
     if (tile) return moveIntent(unit, tile.gx, tile.gy);
   }
-  const moves = moveTiles(unit);
+  const moves = moveTiles(unit) - Math.floor(whim(state, unit) * 2); // the Easy CPU dawdles a little
   const result = pathToNearestTarget(state, unit, targets);
   if (result) {
     const toward = farthestUnoccupiedOnPath(result.path, moves, occupied, world);

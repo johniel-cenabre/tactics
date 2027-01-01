@@ -4,7 +4,7 @@ import { GameController } from '../src/sim/commands.js';
 import { applyDamage } from '../src/sim/combat.js';
 import { applySkillEffect, getAvailableSkills } from '../src/sim/skills.js';
 import { GameState } from '../src/sim/state.js';
-import { handleUnitDeath } from '../src/sim/summon.js';
+import { buildInitiativeOrder, handleUnitDeath } from '../src/sim/summon.js';
 import { lastFallen } from '../src/sim/transform.js';
 import { endTurn, levelUpUnit } from '../src/sim/turn.js';
 import { createUnit, unitStatusEffects } from '../src/sim/unit.js';
@@ -37,7 +37,7 @@ describe('Spirit Form', () => {
     expect(lastFallen(state.units, shaman).class).toBe('knight');
     expect(getAvailableSkills(state, shaman)[1].disabled).toBe(false);
     state.units = state.units.filter((u) => u.hp > 0);
-    expect(getAvailableSkills(state, shaman)[1].disabled).toBe(true);
+    expect(getAvailableSkills(state, shaman)[1]).toMatchObject({ disabled: true, missing: 'fallen' });
   });
 
   it('gives the stats and skills of that hero at his own level, HP by percentage, but not the MP', async () => {
@@ -67,6 +67,18 @@ describe('Spirit Form', () => {
     state.hasMoved = true;
     await cast();
     expect([state.getActiveUnit() === shaman, state.hasMoved, state.hasAttacked]).toEqual([true, false, false]);
+  });
+
+  it('keeps his place in the turn order, however quick the other shape is', async () => {
+    const { state, ctx, shaman, cast } = battle();
+    const order = () => buildInitiativeOrder(state);
+    const before = order();
+    Object.assign(state, { initiativeOrder: before, currentTurnIndex: before.indexOf(shaman.id) });
+    expect(before.at(-1)).toBe(shaman.id); // the slowest: last in this round
+    await cast();
+    expect(shaman.agi).toBeGreaterThan(state.getUnitById(4).agi);
+    endTurn(ctx);
+    expect([state.round, state.getActiveUnit().id, order()]).toEqual([2, 4, before]);
   });
 
   it('loses MP before HP in the other shape, and only there', async () => {

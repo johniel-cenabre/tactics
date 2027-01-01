@@ -201,10 +201,11 @@ export const buffEffects = {
   charge(ctx) {
     const { u, getEff, effectKey } = ctx;
     const held = u.tempDebuffs?.find((e) => e.effectKey === effectKey)?.vit ?? 0; // charging again starts from the full VIT
-    const half = Math.floor((getEff(u, 'vit') + held) / 2);
-    ctx.debuff(u, { vit: half }, 2);
-    ctx.buff(u, { str: half }, 2);
-    ctx.statText(u.x, u.y, `+${half} STR, -${half} VIT`, true);
+    const full = getEff(u, 'vit') + held;
+    const str = Math.floor(full * 0.5), vit = Math.floor(full * 0.7);
+    ctx.debuff(u, { vit }, 2);
+    ctx.buff(u, { str }, 2);
+    ctx.statText(u.x, u.y, `+${str} STR, -${vit} VIT`, true);
   },
 
   endure(ctx) {
@@ -216,29 +217,29 @@ export const buffEffects = {
   link(ctx) {
     const { u, t } = ctx;
     if (!t) return;
-    ctx.buff(t, { guard: u.id }, 5);
-    ctx.statText(t.x, t.y, `Linked for 5 turns`, true);
+    ctx.buff(t, { guard: u.id }, 4);
+    ctx.statText(t.x, t.y, `Linked for 4 turns`, true);
   },
 
   bearForm(ctx) {
     const { u, state } = ctx;
-    const heal = Math.max(1, Math.floor(u.mp * 0.7));
-    ctx.buff(u, { heal, look: 'bear' }, 4);
+    const linked = guardedBy(state.units, u);
+    const heal = 2 + 2 * linked.length;
+    ctx.buff(u, { strPerLink: 2, heal, look: 'bear' }, 4);
     ctx.changeLook?.(u);
     ctx.statText(u.x, u.y, `+${heal} HP a turn`, true);
     const half = Math.max(1, Math.floor(heal / 2));
-    for (const ally of guardedBy(state.units, u)) {
+    for (const ally of linked) {
       ctx.buff(ally, { heal: half }, 3);
       ctx.statText(ally.x, ally.y, `+${half} HP a turn`, true);
     }
   },
 
-  barkSkin(ctx) {
-    const { u, state, skill, getEff } = ctx;
-    const vit = Math.max(1, Math.floor(getEff(u, 'vit') / 4));
-    for (const unit of [u, ...unitsAround(state.units, u, skill)]) {
-      ctx.buff(unit, { vit }, unit === u ? 3 : 2);
-      ctx.statText(unit.x, unit.y, `+${vit} VIT`, true);
+  entangle(ctx) {
+    const { u, state, skill } = ctx;
+    for (const foe of unitsAround(state.units, u, skill)) {
+      ctx.debuff(foe, { agi: 2 }, 3);
+      ctx.statText(foe.x, foe.y, `-2 AGI`, false);
     }
     ctx.debuff(u, { rest: true }, 3);
   },

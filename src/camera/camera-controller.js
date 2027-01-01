@@ -153,6 +153,32 @@ export class CameraController {
       return;
     }
 
+    this._travel(CAMERA_TWEEN_MS, (t) => t * (2 - t));
+  }
+
+  /** Where the camera stands, seen from what it looks at. */
+  stance() {
+    return this.camera.position.clone().sub(this.target);
+  }
+
+  /** Step to another stance, still looking at the same spot. */
+  stand(stance) {
+    this._cancelCameraTween();
+    this.camera.position.copy(this.target).add(stance);
+    this.camera.lookAt(this.target);
+    this.view.markDirty();
+  }
+
+  /** Move calmly to look at `point` from `stance`. Resolves on arrival. */
+  glide(point, stance, duration) {
+    this._lastCenterKey = null;
+    this._endTarget.copy(point);
+    this._endPosition.copy(point).add(stance);
+    return new Promise((resolve) => this._travel(duration, (t) => t * t * (3 - 2 * t), resolve));
+  }
+
+  /** Fly to _endTarget and _endPosition. */
+  _travel(duration, ease, onArrival) {
     this._cancelCameraTween();
     this._startTarget.copy(this.target);
     this._startPosition.copy(this.camera.position);
@@ -160,8 +186,8 @@ export class CameraController {
     this.view.requestRender();
 
     this._cameraTween = this.tween.add({
-      duration: CAMERA_TWEEN_MS,
-      ease: (t) => t * (2 - t),
+      duration,
+      ease,
       onUpdate: (eased) => {
         this.target.lerpVectors(this._startTarget, this._endTarget, eased);
         this.camera.position.lerpVectors(this._startPosition, this._endPosition, eased);
@@ -172,6 +198,7 @@ export class CameraController {
         this._cameraTween = null;
         this._setCameraActive(false);
         this.view.markDirty();
+        onArrival?.();
       },
     });
   }

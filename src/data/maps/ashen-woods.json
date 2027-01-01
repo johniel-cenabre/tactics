@@ -755,6 +755,30 @@
     },
     {
       "player": 2,
+      "class": "gladiator",
+      "level": 1,
+      "x": 11,
+      "y": 2,
+      "facing": {
+        "dx": 0,
+        "dy": 1
+      },
+      "from": "normal"
+    },
+    {
+      "player": 2,
+      "class": "samurai",
+      "level": 1,
+      "x": 9,
+      "y": 2,
+      "facing": {
+        "dx": 0,
+        "dy": 1
+      },
+      "from": "hard"
+    },
+    {
+      "player": 2,
       "class": "berserker",
       "level": 3,
       "x": 10,

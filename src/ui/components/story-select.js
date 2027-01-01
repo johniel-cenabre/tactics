@@ -2,7 +2,7 @@ import { LitElement, html } from 'lit';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
 import { STAGES, describeObjectives, resolveClassPool } from '../../data/stages.js';
-import { stageRounds, stageStars, stageUnitCount } from '../../data/stage-stars.js';
+import { isSurvival, stageStars } from '../../data/stage-stars.js';
 import { CLASSES, CLASS_KEYS } from '../../data/classes.js';
 import { AI_DIFFICULTY_OPTIONS } from '../../data/ai-config.js';
 import { MAP_TILES, roadTo, STOPS } from '../../data/story-map.js';
@@ -68,16 +68,18 @@ class StorySelect extends SignalWatcher(LitElement) {
     this._shown = open;
   }
 
-  _details(stage, locked, stars) {
+  /** @param {boolean} watchable whether its cutscenes can be watched without giving anything away */
+  _details(stage, { locked, watchable, stars, difficulty }) {
     const pool = resolveClassPool(stage.classPool);
     const goals = stageStars(stage), kept = stars[stage.id] || [];
     return html`
       <section class="panel stage-details" aria-live="polite" aria-label="${stage.name}">
-        <stage-preview .stage=${stage}></stage-preview>
+        <stage-preview .stage=${stage} .difficulty=${difficulty}></stage-preview>
         <h2 class="title">${stage.name}</h2>
         <p>${stage.description}</p>
-        <ul class="stage-goals">${describeObjectives(stage.objectives, stageUnitCount(stage)).map((o) => html`<li>${o}</li>`)}</ul>
-        <p class="stage-facts">Bring ${stage.maxPlayerUnits} units. About ${stageRounds(stage)} rounds.</p>
+        ${watchable ? html`<button type="button" class="link-btn" @click=${() => actions.watchScenes(stage.id)}>Watch the cutscenes</button>` : ''}
+        <ul class="stage-goals">${describeObjectives(stage, difficulty).map((o) => html`<li>${o}</li>`)}</ul>
+        <p class="stage-facts">Bring ${stage.maxPlayerUnits} units.${isSurvival(stage) ? '' : ` You have at least ${stage.rounds} rounds.`}</p>
         ${starGoals(goals, kept)}
         <h3>${pool.size === CLASS_KEYS.length ? 'Every class can join' : 'Classes you can bring'}</h3>
         ${pool.size === CLASS_KEYS.length ? '' : html`
@@ -113,7 +115,12 @@ class StorySelect extends SignalWatcher(LitElement) {
               <ol>${STAGES.map((stage, i) => this._stop(stage, i, current, unlocked, s.stars))}</ol>
             </div>
           </div>
-          ${this._details(STAGES[current], current > unlocked, s.stars)}
+          ${this._details(STAGES[current], {
+            locked: current > unlocked,
+            watchable: !!s.stars[STAGES[current].id] || s.seenScenes.includes(`${STAGES[current].id}/before`),
+            stars: s.stars,
+            difficulty: s.storyDifficulty,
+          })}
         </div>
       </main>`;
   }

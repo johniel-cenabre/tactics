@@ -9,9 +9,11 @@ import { clearEffects, endures, onLoan } from './temp-effects.js';
 import { recordClassKill } from './records.js';
 import { turnBack } from './transform.js';
 
+/** Whoever took another shape keeps their own place in the turn order: going from last to first would give them two turns in a row. */
+const ownStat = (unit, key) => getEffectiveStat({ ...unit, ...unit.trueForm }, key);
+
 /** Sorts the quicker unit first. */
-const bySpeed = (a, b) => getEffectiveStat(b, 'agi') - getEffectiveStat(a, 'agi')
-  || getEffectiveStat(b, 'dex') - getEffectiveStat(a, 'dex');
+const bySpeed = (a, b) => ownStat(b, 'agi') - ownStat(a, 'agi') || ownStat(b, 'dex') - ownStat(a, 'dex');
 
 export function buildInitiativeOrder(state) {
   return state.units.filter(isInFight).sort(bySpeed).map((u) => u.id);

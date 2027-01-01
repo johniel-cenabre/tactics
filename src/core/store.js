@@ -8,7 +8,7 @@
 
 import { signal, computed, effect } from '@preact/signals-core';
 import { LitElement } from 'lit';
-import { getStars, getStoryDifficulty } from '../data/story-progress.js';
+import { getSeenScenes, getStars, getStoryDifficulty } from '../data/story-progress.js';
 import { loadPreferences } from '../ui/preferences.js';
 
 /** The single app-wide UI state signal. Holds a plain object; replace wholesale. */
@@ -23,6 +23,7 @@ function createInitialUiState() {
     unlockedStageIndex: 0,
     storyDifficulty: getStoryDifficulty(),
     stars: getStars(),
+    seenScenes: getSeenScenes(),
     preferences: loadPreferences(),
     // Turn HUD
     currentPlayer: 1,
@@ -61,6 +62,8 @@ function createInitialUiState() {
     editor: null,
     // Story mode HUD (null outside story)
     story: null,
+    // The cutscene on screen: { title, line, curtain, skipping, leaving, calm }, see story/cutscenes.js
+    cutscene: null,
   };
 }
 

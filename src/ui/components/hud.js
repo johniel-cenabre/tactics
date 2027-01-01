@@ -3,6 +3,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { SignalWatcher, uiState } from '../../core/store.js';
 import { actions } from '../actions.js';
+import { inCutscene } from '../cutscene.js';
 import { battleGoals } from '../goals.js';
 import { icon } from '../icons.js';
 import { play, SPRING, trackMoves } from '../motion.js';
@@ -83,7 +84,7 @@ class Hud extends SignalWatcher(LitElement) {
 
   render() {
     const s = uiState.value;
-    if (s.screen !== 'game' || s.phase === 'gameover') return html``;
+    if (s.screen !== 'game' || s.phase === 'gameover' || inCutscene(s)) return html``;
     const playing = s.phase === 'playing';
     const { speed } = s.preferences;
     return html`

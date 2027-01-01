@@ -32,6 +32,7 @@
 .stage-details canvas { display: block; width: 100%; max-height: 190px; object-fit: cover; border: 2px solid var(--ink); border-radius: 4px; }
 .stage-details .title { font-size: 1.75rem; }
 .stage-details h3 { font-size: 0.9375rem; font-weight: 600; }
+.stage-details .link-btn { align-self: start; }
 .stage-goals { padding-left: 1.1em; font-weight: 600; }
 .stage-goals li::marker { color: var(--gold); }
 .stage-facts { color: var(--parchment-dim); }
@@ -51,6 +52,6 @@
   .stage-play { box-shadow: 0 8px 0 var(--navy-deep); }
 }
 @media (max-width: 680px) {
-  .story-body { grid-template-columns: 1fr; }
+  .story-body { flex: none; grid-template-columns: 1fr; }
   .stage-details { max-height: none; }
 }

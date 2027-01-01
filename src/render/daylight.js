@@ -3,7 +3,8 @@
 // repainted only while the light is changing: nothing is drawn on top of the scene.
 
 import * as THREE from 'three';
-import { DAYLIGHT, TIMES, timeOfDay } from '../data/daylight.js';
+import { lightsOf, TIMES, timeOfDay } from '../data/daylight.js';
+import { STAGE_LOOKS } from '../data/stage-looks.js';
 import { sharedUniforms } from './sprites/shared-uniforms.js';
 import { clamp01, lerp } from './motion.js';
 
@@ -14,13 +15,15 @@ const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 const rgb = (hex) => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
 /** A look as one flat list of numbers, which makes blending two of them a single loop. */
 const flatten = ({ sky, haze, land, units }) => [...sky.flatMap(rgb), ...rgb(haze), ...land, ...units];
-const LOOKS = Object.fromEntries(TIMES.map((time) => [time, flatten(DAYLIGHT[time])]));
+const flattenAll = (lights) => Object.fromEntries(TIMES.map((time) => [time, flatten(lights[time])]));
 
 export class Daylight {
   constructor(view, state, bus) {
     this.view = view;
     this.time = 'day';
-    this._shown = [...LOOKS.day];
+    this._look = undefined; // the story stage whose light it is
+    this._lights = flattenAll(lightsOf());
+    this._shown = [...this._lights.day];
     this._fade = null; // { from, start } while the light is changing
     this._canvas = document.createElement('canvas');
     this._canvas.width = 4;
@@ -28,18 +31,27 @@ export class Daylight {
     this._sky = new THREE.CanvasTexture(this._canvas);
     this._sky.colorSpace = THREE.SRGBColorSpace;
     view.scene.background = this._sky;
-    this._show(LOOKS.day);
+    this._show(this._lights.day);
 
-    bus.on('worldRebuilt', () => this._reset());
+    bus.on('worldRebuilt', () => this._enter(view.world.look));
     bus.on('turnChanged', () => this._follow(state));
     view.frameHooks.push((now) => this._step(now));
   }
 
-  _reset() {
-    if (this.time === 'day') return; // the editor rebuilds the world on every change
-    this.time = 'day';
+  /** A new map: morning again, in its own light. */
+  _enter(look) {
+    if (look !== this._look) {
+      this._look = look;
+      this._lights = flattenAll(lightsOf(STAGE_LOOKS[look]));
+    } else if (this.time === 'day') return; // the editor rebuilds the world on every change
+    this.set('day');
+  }
+
+  /** Change the time at once. */
+  set(time) {
+    this.time = time;
     this._fade = null;
-    this._show(LOOKS.day);
+    this._show(this._lights[time]);
   }
 
   /** Time only moves on: fallen units leave more rounds, but the sun does not climb back. */
@@ -47,7 +59,7 @@ export class Daylight {
     const time = timeOfDay({ turnCount: state.turnCount, maxTurns: state.settings.maxTurns, roundsLeft: state.roundsLeft() });
     if (TIMES.indexOf(time) <= TIMES.indexOf(this.time)) return;
     this.time = time;
-    if (REDUCED_MOTION.matches) this._show(LOOKS[time]);
+    if (REDUCED_MOTION.matches) this._show(this._lights[time]);
     else this._fade = { from: [...this._shown], start: null };
     this.view.requestRender();
   }
@@ -56,7 +68,7 @@ export class Daylight {
     if (!this._fade) return;
     this._fade.start ??= now;
     const t = clamp01((now - this._fade.start) / FADE_MS), eased = t * t * (3 - 2 * t);
-    const { from } = this._fade, to = LOOKS[this.time];
+    const { from } = this._fade, to = this._lights[this.time];
     this._show(from.map((v, i) => lerp(v, to[i], eased)));
     if (t === 1) this._fade = null;
   }

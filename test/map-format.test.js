@@ -61,7 +61,7 @@ describe('map-format', () => {
     map.height[2][2] = 1;
     map.units = [
       { player: 1, class: 'knight', level: 2, x: 4, y: 7, facing: { dx: 0, dy: -1 }, tag: 'vip' },
-      { player: 2, class: 'mage', level: 1, x: 5, y: 0, tag: 'boss' },
+      { player: 2, class: 'mage', level: 1, x: 5, y: 0, tag: 'boss', from: 'normal' },
     ];
 
     const world = worldFromMap(map);
@@ -89,6 +89,7 @@ describe('map-format', () => {
     expect(again.units[0].tag).toBe('vip');
     expect(again.units[1].class).toBe('mage');
     expect(again.units[1].tag).toBe('boss');
+    expect(again.units.map((u) => u.from)).toEqual([undefined, 'normal']);
   });
 
   it('validateMap rejects non-string tags', () => {

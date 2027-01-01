@@ -81,6 +81,22 @@ export function guardedBy(units, unit) {
   return units.filter((u) => u.hp > 0 && u.tempBuffs?.some((e) => e.guard === unit.id));
 }
 
+/** What a guard gains in STR for every ally it is linked to, unless an effect with `strPerLink` says otherwise. */
+const STR_PER_LINK = 1;
+
+/** Bring every guard's STR in line with the links it has right now. Returns the units that changed. */
+export function updateLinks(units) {
+  return units.filter((unit) => {
+    const buffs = unit.tempBuffs ?? [];
+    const each = buffs.find((e) => e.strPerLink)?.strPerLink ?? STR_PER_LINK;
+    const str = unit.hp > 0 ? guardedBy(units, unit).length * each : 0;
+    if (str === effectTotal(buffs.filter((e) => e.links), 'str')) return false;
+    const others = buffs.filter((e) => !e.links);
+    unit.tempBuffs = str ? [...others, { effectKey: 'links', duration: Infinity, links: true, str }] : others;
+    return true;
+  });
+}
+
 /** The part of a hit that goes to the guard. */
 export function guardShare(amount) {
   return Math.floor(amount * GUARD_SHARE);

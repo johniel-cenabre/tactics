@@ -8,7 +8,6 @@ import { createSettings, DEFAULT_SETTINGS, MAX_UNITS_PER_ARMY, SHORT_MAP, turnLi
 import { GameState } from './sim/state.js';
 import { GameController } from './sim/commands.js';
 import { createWorld } from './world/worldgen.js';
-import { worldFromMap } from './world/map-format.js';
 import { addMapUnits } from './sim/map-units.js';
 import { startDraft } from './sim/draft.js';
 
@@ -41,11 +40,15 @@ import { resetClassRecord } from './sim/records.js';
 import { EditorController } from './editor/editor-controller.js';
 import { bindBattleView, frameGame } from './ui/battle-view.js';
 import { bindStayAwake } from './ui/stay-awake.js';
-import { STAGES, getStageById, getStageIndex, resolveClassPool } from './data/stages.js';
-import { getUnlockedStageIndex, saveStoryDifficulty } from './data/story-progress.js';
+import { STAGES, getStageById, getStageIndex, resolveClassPool, stageTurns, stageUnits, stageWorld } from './data/stages.js';
+import { getUnlockedStageIndex, markSceneSeen, saveStoryDifficulty } from './data/story-progress.js';
+import { CUTSCENES } from './data/cutscenes.js';
+import { Cutscenes } from './story/cutscenes.js';
 
 const SKIP_SPEED = 14; // playback speed while fast-forwarding CPU turns
+const SKIP_SCENE_SPEED = 60; // and while a skipped cutscene runs out behind the curtain
 const BATTLE_START_MS = 1600;
+const AFTERMATH_MS = 1100; // between the last blow and the cutscene after it
 
 function main() {
   if (frameGame()) return; // the game itself starts inside the frame
@@ -92,18 +95,24 @@ function main() {
   bindStore(state, bus, rally);
   const sounds = new SoundBoard(preferences().volume);
   bindSounds(bus, state, sounds);
+  const cutscenes = new Cutscenes({
+    state, units: renderer.units, powerups: renderer.powerups, view: renderer.view, camera, daylight: renderer.daylight, tween: renderer.tween,
+    playSound: (name) => sounds.play(name),
+  });
   const music = new MusicPlayer();
   const ambience = new Ambience((name) => sounds.play(name));
   effect(() => {
-    const { screen, gameOver } = uiState.value;
-    music.setScene(gameOver ? null : screen === 'game' ? 'battle' : 'menu'); // the fanfare plays alone
+    const { screen, gameOver, cutscene } = uiState.value;
+    if (cutscene?.calm) music.setScene('menu');
+    else music.setScene(gameOver ? null : screen === 'game' ? 'battle' : 'menu'); // the fanfare plays alone
     music.setVolume(preferences().musicVolume);
-    ambience.setActive(screen === 'game' && !gameOver);
+    ambience.setActive(screen === 'game' && (!gameOver || !!cutscene));
   });
 
   // --- Game speed: 1x or 2x, fast-forward through CPU turns, frozen by the menu ---
   const gameSpeed = () => {
-    const { menuOpen, gameMode, skipping } = uiState.value;
+    const { menuOpen, gameMode, skipping, cutscene } = uiState.value;
+    if (cutscene) return cutscene.skipping ? SKIP_SCENE_SPEED : 1;
     if (menuOpen && gameMode !== 'online') return 0;
     return skipping ? SKIP_SPEED : preferences().speed;
   };
@@ -144,7 +153,9 @@ function main() {
   bus.on('playingStarted', recenter);
   bus.on('controlPassed', recenter);
   // Units that walk by themselves may go anywhere, so stay with them; your own go where you tapped.
-  renderer.units.cameraFollow = (pos, walked) => camera.follow(pos, walked, state.isHumanTurn() && !rally.controls() ? 'loose' : 'close');
+  renderer.units.cameraFollow = (pos, walked) => {
+    if (!cutscenes.playing) camera.follow(pos, walked, state.isHumanTurn() && !rally.controls() ? 'loose' : 'close');
+  };
 
   // Draft finished -> battle-start splash -> begin playing (unless the player left).
   let battleStartTimer = null;
@@ -189,6 +200,7 @@ function main() {
   /** Stop whatever is still running from the match on screen. */
   function leaveMatch() {
     clearTimeout(battleStartTimer);
+    cutscenes.stop();
     rally.reset();
     patchUi({ menuOpen: false, battleStart: false, skipping: false, actionPreview: null, previewUnit: null, danger: false });
   }
@@ -248,9 +260,8 @@ function main() {
     startDraft(controller.ctx);
   }
 
-  function startStage(stageId) {
-    const stage = getStageById(stageId);
-    if (!stage) return;
+  /** Put a story stage on the board, with the units its map brings. */
+  function setStage(stage) {
     clearSeriesTimer();
     leaveMatch();
     seriesCfg = null;
@@ -274,7 +285,7 @@ function main() {
     state.settings = createSettings({
       gridW: stage.map.w,
       gridH: stage.map.h,
-      maxTurns: stage.maxTurns || DEFAULT_SETTINGS.maxTurns,
+      maxTurns: stageTurns(stage, state.aiDifficulty),
       draftPicksPerPlayer: stage.maxPlayerUnits || DEFAULT_SETTINGS.draftPicksPerPlayer,
       moveDurationMs: DEFAULT_SETTINGS.moveDurationMs,
     });
@@ -282,14 +293,13 @@ function main() {
     state.rng.reseed(seed);
     state.clearUnits();
     renderer.units.clear();
-    state.world = worldFromMap(stage.map);
+    state.world = stageWorld(stage);
     renderer.view.setWorld(state.world);
     bus.emit('worldRebuilt', {});
-    addMapUnits(state, stage.map).forEach((unit) => renderer.units.addUnit(unit));
+    addMapUnits(state, { ...stage.map, units: stageUnits(stage, state.aiDifficulty) }).forEach((unit) => renderer.units.addUnit(unit));
     renderer.units.updateBorders();
     input.clearSelection();
 
-    const classPool = resolveClassPool(stage.classPool);
     patchUi({
       screen: 'game',
       phase: 'draft',
@@ -303,13 +313,50 @@ function main() {
         objectives: [],
       },
     });
-    startDraft(controller.ctx, {
-      players: [1],
-      picksPerPlayer: stage.maxPlayerUnits,
-      classPool,
-    });
-    camera.centerOn(Math.floor(state.world.w / 2), Math.floor(state.world.h / 2));
   }
+
+  function startStage(stageId) {
+    const stage = getStageById(stageId);
+    if (!stage) return;
+    setStage(stage);
+    tellStory(stage, 'before', () => {
+      startDraft(controller.ctx, {
+        players: [1],
+        picksPerPlayer: stage.maxPlayerUnits,
+        classPool: resolveClassPool(stage.classPool),
+      });
+      camera.centerOn(Math.floor(state.world.w / 2), Math.floor(state.world.h / 2));
+    });
+  }
+
+  // --- Cutscenes: each plays by itself the first time the player gets there ---
+
+  /** @param {'before'|'after'} part */
+  function playScene(stage, part, next, hush = 0) {
+    input.enabled = false;
+    cutscenes.play(CUTSCENES[stage.id][part], {
+      title: part === 'before' ? { over: `Stage ${getStageIndex(stage.id) + 1}`, name: stage.name } : null,
+      emptied: part === 'after',
+      hush,
+      next() {
+        input.enabled = true;
+        patchUi({ seenScenes: markSceneSeen(`${stage.id}/${part}`) });
+        next?.();
+      },
+    });
+  }
+
+  /** Play a scene unless the player knows it, or there is none; `next` follows either way. */
+  function tellStory(stage, part, next, hush) {
+    const known = uiState.value.seenScenes.includes(`${stage.id}/${part}`) || !CUTSCENES[stage.id]?.[part];
+    if (known) next?.();
+    else playScene(stage, part, next, hush);
+  }
+
+  // After the store's own listener, so the results wait behind the scene.
+  bus.on('gameOver', ({ outcome, stageId }) => {
+    if (outcome === 'win' && stageId) tellStory(getStageById(stageId), 'after', null, AFTERMATH_MS);
+  });
 
   // After a watch-mode game ends, brief pause then start the next (if any).
   bus.on('gameOver', () => {
@@ -491,6 +538,17 @@ function main() {
     });
   };
   actions.startStage = (stageId) => startStage(stageId);
+  actions.watchScenes = (stageId) => {
+    const stage = getStageById(stageId);
+    const won = getUnlockedStageIndex() > getStageIndex(stageId) || !!uiState.value.stars[stageId];
+    setStage(stage);
+    playScene(stage, 'before', () => {
+      if (won) playScene(stage, 'after', actions.openStorySelect);
+      else actions.openStorySelect();
+    });
+  };
+  actions.nextLine = () => cutscenes.next();
+  actions.skipCutscene = () => cutscenes.skip();
   actions.setStoryDifficulty = (level) => patchUi({ storyDifficulty: saveStoryDifficulty(level) });
   actions.retryStage = () => {
     const id = state.story?.stageId || uiState.value.gameOver?.stageId;
@@ -541,7 +599,7 @@ function main() {
 
   new KeyboardController({
     input, state, view: renderer.view, camera, actions,
-    isPlaying: () => uiState.value.screen === 'game' && !uiState.value.menuOpen && !uiState.value.gameOver,
+    isPlaying: () => uiState.value.screen === 'game' && !uiState.value.menuOpen && !uiState.value.gameOver && !cutscenes.playing,
     describe: (tile) => patchUi({ cursorText: describeTile(state, input, tile) }),
   });
 

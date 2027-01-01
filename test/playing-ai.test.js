@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { GameState } from '../src/sim/state.js';
 import { TileType } from '../src/world/tile-types.js';
 import { flatWorld } from './helpers.js';
+import { decideIntent } from '../src/ai/planner.js';
 import { decidePlayingIntent } from '../src/ai/playing-ai.js';
 import { listStrikes } from '../src/ai/strikes.js';
 import { mayPayHp } from '../src/ai/hp-rules.js';
@@ -69,6 +70,18 @@ describe('AI helpers', () => {
     expect(gazesAt({ vit: 1 }, {})).toBe(3);
     expect(gazesAt({ vit: 2, hp: 20 }, {})).toBe(3); // the first is weaker, but gives less
     expect(gazesAt({ hp: 20 }, {})).toBe(2);
+  });
+
+  it('opens every match a little differently, and the same match the same way', () => {
+    const openings = (round) => new Set([1, 2, 3, 4, 5, 6].flatMap((seed) => [seed, seed]).map((seed) => {
+      const state = playingState({ round, aiDifficulty: 'hard', units: [unit({ x: 2, y: 1, mp: 0 }), unit({ id: 2, player: 2, x: 8, y: 9 })] });
+      state.rng.reseed(seed);
+      const { type, toGx, toGy } = decideIntent(state, state.units[0]);
+      return [type, toGx, toGy].join();
+    }));
+    expect(openings(1).size).toBeGreaterThan(1);
+    expect(openings(1).size).toBeLessThanOrEqual(6);
+    expect(openings(3).size).toBe(1);
   });
 
   it('pays HP for a skill from 40% HP up, or for a sure kill, but never its life', () => {

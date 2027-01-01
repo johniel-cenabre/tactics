@@ -680,7 +680,8 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 2,
@@ -695,7 +696,7 @@
     },
     {
       "player": 2,
-      "class": "hunter",
+      "class": "ghoul",
       "level": 1,
       "x": 6,
       "y": 0,

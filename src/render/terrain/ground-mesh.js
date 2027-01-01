@@ -40,11 +40,12 @@ const FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform vec2 uSize;
   uniform float uTime;
+  uniform vec2 uWater; // how much bluer than red water is, and how much it glitters
   varying vec2 vPx;
   varying vec3 vLight;
   varying vec2 vAir;
   ${FOG_FRAGMENT}
-  bool wet(vec3 c) { return c.b > c.r + 0.12; }
+  bool wet(vec3 c) { return c.b > c.r + uWater.x; }
   float dry(vec2 px) { return wet(texture2D(uMap, px / uSize).rgb) ? 0.0 : 1.0; }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   void main() {
@@ -58,17 +59,17 @@ const FRAGMENT = /* glsl */ `
       if (wet(w)) c = w;
       vec2 p = vPx * ${(32 / TILE_PX).toFixed(3)};
       float glint = sin(p.x * 0.31 + uTime * 0.9) * sin(p.y * 0.83 - uTime * 0.6) * sin((p.x + p.y) * 0.17 + uTime * 0.4);
-      c += smoothstep(0.62, 0.86, glint) * vec3(0.2, 0.23, 0.22);
+      c += uWater.y * smoothstep(0.62, 0.86, glint) * vec3(0.2, 0.23, 0.22);
       // Now and then something stirs below, and a ring spreads.
       vec2 cell = floor(p / 40.0);
       float beat = uTime * 0.24 + hash(cell) * 9.0, turn = floor(beat), age = (beat - turn) * 2.2;
       vec2 spot = (cell + 0.3 + 0.4 * vec2(hash(cell + turn), hash(cell - turn))) * 40.0;
       float ring = abs(length(floor(p) + 0.5 - spot) - age * 10.0);
-      c += step(ring, 0.75) * max(1.0 - age, 0.0) * vec3(0.24, 0.27, 0.26);
+      c += step(ring, 0.75) * max(1.0 - age, 0.0) * mix(0.5, 1.0, uWater.y) * vec3(0.24, 0.27, 0.26);
       // Foam laps at the banks.
       float reach = ${(TILE_PX / 32).toFixed(1)} * (2.0 + 1.3 * sin(uTime * 1.2 + (p.x - p.y) * 0.13));
       float shore = max(max(dry(vPx + vec2(reach, 0.0)), dry(vPx - vec2(reach, 0.0))), max(dry(vPx + vec2(0.0, reach)), dry(vPx - vec2(0.0, reach))));
-      c = mix(c, vec3(0.8, 0.93, 0.95), 0.38 * shore);
+      c = mix(c, vec3(0.8, 0.93, 0.95), 0.38 * min(uWater.y, 1.0) * shore);
     } else {
       // Blades of grass catch the light as a gust bends them.
       float blade = smoothstep(0.42, 0.62, c.g);
@@ -79,7 +80,8 @@ const FRAGMENT = /* glsl */ `
   }
 `;
 
-export function buildGroundMesh(world, atlas) {
+/** @param [stage] the look and art of a story stage, see tiles.js */
+export function buildGroundMesh(world, atlas, stage = null) {
   const pos = [], px = [], look = [], index = [];
   const hw = (world.w * TILE_SIZE) / 2, hh = (world.h * TILE_SIZE) / 2;
   const quad = (corners, uvs, shade, water = 0) => {
@@ -121,7 +123,7 @@ export function buildGroundMesh(world, atlas) {
   geo.setAttribute('look', new THREE.Float32BufferAttribute(look, 2));
   geo.setIndex(index);
 
-  const canvas = paintGround(world, atlas);
+  const canvas = paintGround(world, atlas, undefined, stage);
   const tex = configureSpriteTexture(new THREE.CanvasTexture(canvas));
   tex.flipY = false;
   tex.anisotropy = 4;
@@ -132,6 +134,7 @@ export function buildGroundMesh(world, atlas) {
     uniforms: {
       uMap: { value: tex },
       uSize: { value: new THREE.Vector2(canvas.width, canvas.height) },
+      uWater: { value: new THREE.Vector2(stage?.sprites.wet ?? 0.12, stage?.look.sparkle ?? 1) },
       uTime, uDaylight, uFogColor, uFogRange,
     },
   });

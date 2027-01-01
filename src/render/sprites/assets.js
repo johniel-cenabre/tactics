@@ -61,3 +61,15 @@ export function loadSpriteTexture(file, { adaptive = false } = {}) {
   }
   return textures.get(file);
 }
+
+/**
+ * Free the graphics memory of the art in a folder that is not on the board any more. The
+ * picture stays loaded, so the art is back by itself the next time it is drawn.
+ * @param {string} folder e.g. 'heroes'
+ * @param {Set<string>} inUse file names to leave alone
+ */
+export function freeTextures(folder, inUse) {
+  for (const [file, ready] of textures) {
+    if (file.startsWith(`${folder}/`) && !inUse.has(file)) ready.then((tex) => tex.dispose(), () => {});
+  }
+}

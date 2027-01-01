@@ -1,6 +1,7 @@
 // Story-mode objective evaluation. Pure: reads state.story + units/turnCount.
 
 import { getEnemyBaseTiles } from '../world/worldgen.js';
+import { storyName } from '../data/cutscenes.js';
 import { centerStanding } from './center.js';
 import { isInFight } from './unit.js';
 
@@ -36,9 +37,8 @@ function winBoss(state, obj) {
   return !boss || boss.hp <= 0;
 }
 
-function winSurvive(state, obj) {
-  const turns = Math.max(0, obj.turns | 0);
-  return state.turnCount >= turns;
+function winSurvive(state) {
+  return state.turnCount >= state.settings.maxTurns;
 }
 
 function winReach(state, obj) {
@@ -72,7 +72,7 @@ function checkWinEntry(state, obj) {
   switch (obj.type) {
     case 'eliminate': return winEliminate(state);
     case 'boss': return winBoss(state, obj);
-    case 'survive': return winSurvive(state, obj);
+    case 'survive': return winSurvive(state);
     case 'reach': return winReach(state, obj);
     case 'hold': return winHold(state);
     default: return false;
@@ -99,7 +99,8 @@ export function evaluateStory(state) {
   }
   for (const l of objectives.lose || []) {
     if (l.type === 'protect' && checkLoseProtect(state, l)) {
-      return { outcome: 'lose', title: `Defeat — ${l.tag || 'VIP'} was lost.` };
+      const vip = findByTag(state, l.tag);
+      return { outcome: 'lose', title: `Defeat — ${vip ? storyName(vip) : l.tag} was lost.` };
     }
   }
 
@@ -132,16 +133,14 @@ export function storyObjectiveProgress(state) {
     } else if (w.type === 'boss') {
       const boss = findByTag(state, w.tag || 'boss');
       const dead = !boss || boss.hp <= 0;
-      lines.push({ text: dead ? 'Boss defeated' : `Defeat boss: ${boss?.name || w.tag}`, done: dead });
+      lines.push({ text: dead ? 'Boss defeated' : `Defeat ${storyName(boss)}`, done: dead });
     } else if (w.type === 'survive') {
-      const turns = w.turns | 0;
-      lines.push({
-        text: `Hold out for ${Math.max(0, Math.ceil((turns - state.turnCount) / Math.max(1, state.getLivingUnits?.().length ?? 1)))} more rounds`,
-        done: state.turnCount >= turns,
-      });
+      const rounds = Math.max(0, state.roundsLeft());
+      lines.push({ text: `Hold out for ${rounds} more round${rounds === 1 ? '' : 's'}`, done: winSurvive(state) });
     } else if (w.type === 'reach') {
-      const text = w.unitTag
-        ? `Escort ${w.unitTag} to the objective`
+      const escorted = findByTag(state, w.unitTag);
+      const text = escorted
+        ? `Escort ${storyName(escorted)} to the enemy base`
         : w.target === 'enemyBase'
           ? 'Reach the enemy base'
           : 'Reach the objective';
@@ -153,7 +152,7 @@ export function storyObjectiveProgress(state) {
       const vip = findByTag(state, l.tag);
       const alive = vip && vip.hp > 0;
       lines.push({
-        text: alive ? `Protect ${vip.name || l.tag}` : `${l.tag || 'VIP'} fallen`,
+        text: `${alive ? 'Protect' : 'Lost:'} ${vip ? storyName(vip) : l.tag}`,
         done: !alive,
         danger: true,
       });

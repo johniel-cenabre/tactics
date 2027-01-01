@@ -33,6 +33,13 @@ describe('seeded rng', () => {
     }
   });
 
+  it('noise goes by the seed and its keys, and uses up no rolls', () => {
+    const r = new Rng(5), untouched = new Rng(5);
+    expect(r.noise(1, 2)).toBe(r.noise(1, 2));
+    expect(new Set([r.noise(1, 2), r.noise(2, 1), r.noise(1, 3), new Rng(6).noise(1, 2)]).size).toBe(4);
+    expect(r.next()).toBe(untouched.next());
+  });
+
   it('string seeds are stable', () => {
     const f = createSeededRandom('hello');
     const g = createSeededRandom('hello');

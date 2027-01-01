@@ -25,8 +25,9 @@ export const TERRAIN_CREDITS = {
     'Flowers and mushrooms: Lanea Zimmerman (Sharm), Hyptosis, bluecarrot16 (rose bush, CC0), Eliza Wyatt (DeathsDarling)',
     'Wildflowers: Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling), Demetrius — https://opengameart.org/content/lpc-winter-tiles',
     'Stone floor tiles: Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) — https://opengameart.org/content/lpc-dungeon-elements',
-    'Buildings, bridges, pillars, doors, thrones, lamps, campfires, fences (story map): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) — https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles, https://opengameart.org/content/lpc-interior-castle-tiles, https://opengameart.org/content/lpc-dungeon-elements, https://opengameart.org/content/lpc-modified-base-tiles',
-    'Stone slab (story map): bluecarrot16 — https://opengameart.org/content/lpc-blacksmith',
+    'Buildings, bridges, pillars, doors, thrones, walls, lamps, candles, campfires, fences, bones, crates, barrels, wolf stones (story map and stages): Lanea Zimmerman (Sharm), Eliza Wyatt (DeathsDarling) — https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles, https://opengameart.org/content/lpc-interior-castle-tiles, https://opengameart.org/content/lpc-dungeon-elements, https://opengameart.org/content/lpc-modified-base-tiles',
+    'Stone slab (story map and stages): bluecarrot16 — https://opengameart.org/content/lpc-blacksmith',
+    'Lumber (stages): bluecarrot16, Eliza Wyatt (DeathsDarling) — https://opengameart.org/content/lpc-woodshop',
   ],
 };
 

@@ -16,6 +16,7 @@ import './rotate-overlay.js';
 import './online-connect.js';
 import './map-editor.js';
 import './story-select.js';
+import './cut-scene.js';
 
 // Root overlay. Sits above #canvas-wrap and hosts every screen/overlay. Each child
 // decides its own visibility from the store, so app-root just mounts them all.
@@ -38,6 +39,7 @@ class AppRoot extends SignalWatcher(LitElement) {
       <rotate-overlay></rotate-overlay>
       <online-connect></online-connect>
       <map-editor></map-editor>
+      <cut-scene></cut-scene>
       <match-menu></match-menu>
       <game-announcer></game-announcer>
     `;

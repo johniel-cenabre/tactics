@@ -961,7 +961,7 @@
     },
     {
       "player": 2,
-      "class": "knight",
+      "class": "blacksmith",
       "level": 1,
       "x": 14,
       "y": 6,
@@ -1001,7 +1001,8 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "normal"
     }
   ]
 }

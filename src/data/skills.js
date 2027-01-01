@@ -105,7 +105,7 @@ export const CLASS_SKILLS = {
   ],
   shaman: [
     { name: 'Vodoo', description: 'For 5 turns, share damage you take evenly with every target under Vodoo, and when one of them takes damage the others take 40% of it', cost: 3, target: 'enemy', range: 5, level: 1, effectKey: 'vodoo' },
-    { name: 'Spirit Form', description: 'Turn into the hero who died last, with their stats and skills at your level, for 3 turns. You keep Vodoo, your MP and your percentage of HP, lose MP before HP, and can move and act again right away', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'spiritForm' },
+    { name: 'Spirit Form', description: 'Turn into the hero who died last, with their stats and skills at your level, for 3 turns. You keep Vodoo, your MP, your percentage of HP and your place in the turn order, lose MP before HP, and can move and act again right away', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'spiritForm' },
   ],
   oracle: [
     { name: 'Foresight', description: 'Gain INT, DEX and MP based on INT for ally (3 turns) and self (2 turns)', cost: 4, target: 'ally', range: 6, level: 1, effectKey: 'foresight' },
@@ -116,12 +116,12 @@ export const CLASS_SKILLS = {
     { name: 'Rapid', description: 'Double attack for 1 turn', cost: 5, target: 'self', range: 0, level: 3, effectKey: 'rapid' },
   ],
   gladiator: [
-    { name: 'Charge', description: 'Halve your VIT and add as much to your STR until the end of your next turn', cost: 3, target: 'self', range: 0, level: 2, effectKey: 'charge' },
+    { name: 'Charge', description: 'Until the end of your next turn, add half your VIT to your STR but lose 70% of your VIT', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'charge' },
     { name: 'Endure', description: 'For 3 turns, if you fall you get up again on your next turn with 1 HP', cost: 7, target: 'self', range: 0, level: 3, effectKey: 'endure' },
   ],
   druid: [
-    { name: 'Link', description: 'For 5 turns, split the damage an ally takes: 70% to them, 30% to you. Works for several allies at once', cost: 4, target: 'ally', notSelf: true, range: 4, level: 2, effectKey: 'link' },
-    { name: 'Bear Form', description: 'Turn into a bear for 3 turns and regain HP each turn based on your MP. Linked allies regain half as much', cost: 6, target: 'self', range: 0, level: 3, effectKey: 'bearForm' },
+    { name: 'Link', description: 'For 4 turns, split the damage an ally takes: 70% to them, 30% to you. Every linked ally gives you +1 STR', cost: 4, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'link' },
+    { name: 'Bear Form', description: 'For 3 turns, turn into a bear: linked allies give you +2 STR instead of +1, and you regain 2 HP each turn, plus 2 for every linked ally. They regain half as much', cost: 6, target: 'self', range: 0, level: 2, effectKey: 'bearForm' },
   ],
   demon: [
     { name: 'Possess', description: 'Take control of an ally, who moves and acts right away, for -2 HP', cost: 3, hpCost: 2, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
@@ -132,8 +132,8 @@ export const CLASS_SKILLS = {
     { name: 'Repent', description: 'Give up all your HP and MP to damage every enemy within 4 tiles, based on what you had left', cost: 0, allIn: true, target: 'self', range: 0, radius: 4, affects: 'enemy', level: 2, effectKey: 'repent' },
   ],
   treant: [
-    { name: 'Bark Skin', description: 'You and allies within 4 tiles gain a quarter of your VIT for 2 turns, but you lose your next turn', cost: 2, target: 'self', range: 0, radius: 4, affects: 'ally', level: 1, effectKey: 'barkSkin' },
-    { name: 'Crushing Bough', description: 'Deal STR+VIT-based damage to one enemy. Never misses', cost: 4, target: 'enemy', range: 1, level: 2, effectKey: 'crushingBough' },
+    { name: 'Entangle', description: 'Every enemy within 4 tiles loses 2 AGI for 3 turns, but you lose your next turn', cost: 2, target: 'self', range: 0, radius: 4, affects: 'enemy', level: 1, effectKey: 'entangle' },
+    { name: 'Crushing Bough', description: 'Deal STR+VIT+DEX-based damage to one enemy. Never misses', cost: 4, target: 'enemy', range: 1, level: 2, effectKey: 'crushingBough' },
   ],
 };
 

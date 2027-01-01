@@ -19,6 +19,7 @@ export const NO_AIMS = {
 const VIP_BOUNTY = 40;
 const INTERCEPT_BOUNTY = 24;
 const BLOCK_VALUE = 8;
+const LEAD_FOCUS = 3;
 
 export function stageAims(state, unit) {
   if (!state.story || unit.player !== 2) return NO_AIMS;
@@ -64,7 +65,7 @@ function shield(state, unit, boss, aims) {
   aims.position = (t) => position(t) - 1.5 * Math.max(0, turnsToWalk(state, unit, field, t) - 1.5);
 }
 
-/** Keep the runner closest to the goal away from it, and stand in the way at the end. */
+/** Turn back on the runner closest to the goal, all together, and stand in the way at the end. */
 function guard(state, unit, goal, enemies, aims) {
   const tiles = resolveReachTiles(state, goal).map((t) => ({ gx: t.x ?? t.gx, gy: t.y ?? t.gy }));
   const runners = goal.unitTag ? enemies.filter((e) => e.tag === goal.unitTag) : enemies;
@@ -73,12 +74,13 @@ function guard(state, unit, goal, enemies, aims) {
   const field = distanceField(state.world, tiles);
   const turnsAway = new Map(runners.map((e) => [e, turnsToWalk(state, e, field, { gx: e.x, gy: e.y })]));
   const lead = runners.reduce((a, b) => (turnsAway.get(b) < turnsAway.get(a) ? b : a));
-  const pressure = 1 / (0.5 + turnsAway.get(lead)); // 2 on the doorstep, fading with distance
+  const pressure = 3 / (0.5 + turnsAway.get(lead)); // 6 on the doorstep, fading with distance
   const goalKeys = new Set(tiles.map((t) => state.tileKey(t.gx, t.gy)));
   const { bounty, focus, position } = aims;
   const near = (e) => (turnsAway.has(e) ? 1 / (0.5 + turnsAway.get(e)) : 0);
   aims.bounty = (e) => bounty(e) + INTERCEPT_BOUNTY * Math.min(1, near(e));
-  aims.focus = (e) => focus(e) * (1 + Math.min(1, near(e)));
+  const leadFocus = goal.unitTag ? 1 : LEAD_FOCUS; // whoever has to get there is hunted as it is
+  aims.focus = (e) => focus(e) * (1 + Math.min(1, near(e))) * (e === lead ? leadFocus : 1);
   aims.position = (t) => {
     const blocks = turnsAway.get(lead) <= 1.5 && goalKeys.has(state.tileKey(t.gx, t.gy)) ? BLOCK_VALUE : 0;
     return position(t) + blocks - 0.25 * pressure * manhattan(t.gx, t.gy, lead.x, lead.y);

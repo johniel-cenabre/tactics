@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { TILE_SIZE } from '../config.js';
-import { buildTileMesh, loadTerrainArt, halfW, halfH } from './tiles.js';
+import { buildTileMesh, freeStageArt, loadTerrainArt, halfW, halfH } from './tiles.js';
 import { tileSurfaceY } from './terrain/ground-mesh.js';
 import { sharedUniforms } from './sprites/shared-uniforms.js';
 
@@ -56,11 +56,8 @@ export class SceneView {
     // The board appears as soon as its art is in; setWorld() may run before that.
     this.tilesGroup = new THREE.Group();
     this.scene.add(this.tilesGroup);
-    this._art = null;
-    loadTerrainArt().then((art) => {
-      this._art = art;
-      this._rebuildTerrain();
-    }).catch((err) => console.error('[terrain] art failed to load', err));
+    /** Settles once the board on screen is the current one. */
+    this.terrainReady = this._rebuildTerrain();
 
     this._resize = this._resize.bind(this);
     this._animate = this._animate.bind(this);
@@ -121,16 +118,27 @@ export class SceneView {
 
   setWorld(world) {
     this._useWorld(world);
-    this._rebuildTerrain();
+    this.terrainReady = this._rebuildTerrain();
   }
 
-  _rebuildTerrain() {
-    if (!this._art) return;
-    this.scene.remove(this.tilesGroup);
-    disposeGroup(this.tilesGroup);
-    this.tilesGroup = buildTileMesh(this.world, this._art);
-    this.scene.add(this.tilesGroup);
-    this.requestRender();
+  /** Build the board as soon as its art is in; a story stage without its own gets the usual one. */
+  async _rebuildTerrain() {
+    const { world } = this;
+    try {
+      const art = await loadTerrainArt(world.look).catch((err) => {
+        console.error(`[terrain] art of ${world.look ?? 'the land'} failed to load`, err);
+        return loadTerrainArt();
+      });
+      if (world !== this.world) return; // another map was chosen meanwhile
+      this.scene.remove(this.tilesGroup);
+      disposeGroup(this.tilesGroup);
+      this.tilesGroup = buildTileMesh(world, art);
+      this.scene.add(this.tilesGroup);
+      freeStageArt(world.look);
+      this.requestRender();
+    } catch (err) {
+      console.error('[terrain] the board could not be built', err);
+    }
   }
 
   _resize() {

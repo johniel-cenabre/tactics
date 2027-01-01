@@ -44,6 +44,11 @@ export class Rng {
     return this._next();
   }
 
+  /** Float in [0, 1) that depends on the seed and the keys alone and uses up none of the rolls. */
+  noise(...keys) {
+    return createSeededRandom(keys.reduce((h, k) => Math.imul(h ^ k, 0x5bd1e995) ^ (h >>> 15), this.seed >>> 0))();
+  }
+
   /** Float in [min, max). */
   range(min, max) {
     return min + this._next() * (max - min);

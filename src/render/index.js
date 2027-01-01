@@ -12,6 +12,7 @@ import { FloatingText } from './floating-text.js';
 import { Effects } from './effects.js';
 import { AmbientLife } from './ambient-life.js';
 import { Daylight } from './daylight.js';
+import { STAGE_LOOKS } from '../data/stage-looks.js';
 
 export function createRenderer(container, state, bus) {
   const view = new SceneView(container, state.world);
@@ -24,8 +25,9 @@ export function createRenderer(container, state, bus) {
   const tags = new UnitTags(view, units, state, bus);
   const powerups = new PowerupRenderer(view, bus, effects);
   const floatingText = new FloatingText(view);
-  new AmbientLife(view);
-  new Daylight(view, state, bus);
+  const life = new AmbientLife(view);
+  bus.on('worldRebuilt', () => life.dress(STAGE_LOOKS[view.world.look]?.life));
+  const daylight = new Daylight(view, state, bus);
 
   bus.on('floatingText', ({ gx, gy, text, kind }) => {
     const isMiss = kind === 'miss';
@@ -41,5 +43,5 @@ export function createRenderer(container, state, bus) {
   view.start();
   effects.ready.then(() => view.warmUp());
 
-  return { view, tween, units, highlights, tags, powerups, floatingText, animator: units };
+  return { view, tween, units, highlights, tags, powerups, floatingText, daylight, animator: units };
 }

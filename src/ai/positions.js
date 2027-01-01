@@ -11,6 +11,7 @@ import { endurance } from '../sim/mp-shield.js';
 import { vodooTargets } from '../sim/temp-effects.js';
 import { moveTiles } from '../sim/unit.js';
 import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft } from './helpers.js';
+import { whim } from './whim.js';
 
 const FAR = 99; // turns of walking when there is no way through
 const fields = new WeakMap(); // world → Map(goal key → distances)
@@ -174,6 +175,7 @@ export class PositionScorer {
       v -= W.company * Math.max(0, nearest - this.supportRange);
     }
     v -= W.formation * (1 - this.urgency) * this.straying(tile); // at the end the center comes first
+    v += W.whim * whim(state, unit, key);
     return v;
   }
 }

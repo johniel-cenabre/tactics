@@ -100,6 +100,7 @@ export function mapFromWorld(world, units = [], name = 'Untitled') {
       facing: u.facing ? { dx: u.facing.dx, dy: u.facing.dy } : defaultFacing(u.player),
     };
     if (u.tag) entry.tag = u.tag;
+    if (u.from) entry.from = u.from;
     return entry;
   });
   return {
@@ -176,6 +177,7 @@ export function unitsFromMap(map) {
         : defaultFacing(u.player),
     };
     if (u.tag) entry.tag = u.tag;
+    if (u.from) entry.from = u.from;
     return entry;
   });
 }

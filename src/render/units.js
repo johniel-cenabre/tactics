@@ -10,7 +10,7 @@ import { attackLook, skillLook } from '../data/battle-fx.js';
 import { unitsAround } from '../sim/area.js';
 import { lookOf } from '../sim/temp-effects.js';
 import { BASIC_STRENGTH } from './effects.js';
-import { SpriteFigure, Afterimages, STRIKE_AT, preloadHero } from './sprites/sprite-figure.js';
+import { SpriteFigure, Afterimages, STRIKE_AT, freeHeroArt, preloadHero } from './sprites/sprite-figure.js';
 import { Auras } from './auras.js';
 import { SpellStage } from './spell-stage.js';
 import { WIND_UPS } from './wind-ups.js';
@@ -41,6 +41,8 @@ const KNOCKBACK_MS = 280;
 const COLLAPSE_MS = 760;
 const FADE_MS = 420;
 const GET_UP_MS = 620;
+const ARRIVE_MS = 350;
+const SPEAK_MS = 360;
 
 const TEAM_COLOR = { 1: 0x3366ff, 2: 0xcc3333 };
 const POINTER_COLOR = { 1: 0x7ba3f5, 2: 0xee7a8f };
@@ -144,7 +146,10 @@ export class UnitRenderer {
     b.on('initiativeChanged', () => this.updatePointer());
     b.on('controlPassed', () => this.updatePointer());
     b.on('gameOver', () => this.updatePointer());
-    b.on('worldRebuilt', () => this.clear());
+    b.on('worldRebuilt', () => {
+      this.clear();
+      queueMicrotask(() => freeHeroArt(this.figures.values())); // once the new map has its own units
+    });
   }
 
   /** Combat text already marks every heal, buff and miss: give each one a visual. */
@@ -247,6 +252,7 @@ export class UnitRenderer {
 
   clear() {
     for (const id of Array.from(this.figures.keys())) this.removeUnit(id);
+    this.bare = false;
   }
 
   /** Wounded units flush, sag and breathe heavily. */
@@ -804,13 +810,15 @@ export class UnitRenderer {
     if (!onSelf) this._aim(fig, target);
     const shared = !onSelf && skill?.target === 'ally'; // both the caster and the ally gain
     const caught = skill?.radius ? unitsAround(this.state.units, unit, skill) : [];
+    const harmful = skill?.affects === 'enemy' && look.stage === 'support';
+    const receivers = shared ? [unit, target] : harmful ? caught : [onSelf ? unit : target, ...caught];
     await this._cast(fig, look.color, async () => {
       if (caught.length) this.fx.ripple(fig.position, { color: look.accent, scale: skill.radius * 2 });
       if (shared && stage) await this.fx.stream(fig.position, this._posOf(target), light);
       stage?.land();
-      for (const r of shared ? [unit, target] : [onSelf ? unit : target, ...caught]) {
+      for (const r of receivers) {
         if (look.kind === 'holy' && !look.heal) this.fx.pillar(this._posOf(r), { color: look.color });
-        if (look.stage === 'support') this._mark(r, look);
+        if (look.stage === 'support') this._mark(r, look, harmful);
         else {
           this.fx.rise(this._posOf(r), { color: look.accent, count: 9 });
           this.view.blast(this._posOf(r), 1.1);
@@ -891,6 +899,38 @@ export class UnitRenderer {
     fig.busy--;
     this.updateBorders();
     this.updateLowHp(unit);
+  }
+
+  // --- cutscenes ---
+
+  /** Show the figures alone, without the team colors under them. */
+  set bare(on) {
+    this.borders.visible = !on;
+  }
+
+  async animateArrive(unit) {
+    const fig = this.figures.get(unit.id);
+    fig.opacity = 0;
+    await fig.ready;
+    await this._run(ARRIVE_MS, (t) => { fig.opacity = t; });
+  }
+
+  /** A small hop: this is the one speaking. */
+  animateSpeak(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig || fig.busy || fig.dying) return;
+    this._perform(fig, () => this._run(SPEAK_MS, (t) => this._hop(fig, t, 0.1)));
+  }
+
+  /** Leave the board the way the fallen do, but standing. */
+  animateVanish(unit) {
+    const fig = this.figures.get(unit.id);
+    if (!fig) return Promise.resolve();
+    fig.dying = true;
+    fig.busy++;
+    fig.idle(0);
+    this.fx.rise(fig.position, { color: 0xbfe8ff, count: 9, duration: 900 });
+    return this._fade(unit, fig);
   }
 
   // --- reactions (fire and forget) ---

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { TILE_SIZE } from '../../config.js';
 import { HERO_SPRITES, HERO_ART_SCALE } from '../../data/hero-sprites.js';
-import { loadSpriteTexture } from './assets.js';
+import { freeTextures, loadSpriteTexture } from './assets.js';
 import { BILLBOARD, CAST_SHADOW } from './shader-chunks.js';
 import { sharedUniforms } from './shared-uniforms.js';
 import { createSpriteQuad, SHADOW_STATE } from './quad.js';
@@ -34,7 +34,7 @@ export const STRIKE_AT = { slash: 0.5, thrust: 0.5, shoot: 0.72, spellcast: 0.55
 const WALK_FRAMES = 8; // frame 0 is the standing pose
 const TILES_PER_STRIDE = 1.7;
 const IDLE_BLEND = 9; // per second
-const BREATH_RATE = '4.2'; // radians per second: about 40 quick, eager breaths a minute
+const BREATH_RATE = 4.2; // radians per second: about 40 quick, eager breaths a minute
 
 const timeline = Object.fromEntries(Object.entries(TIMING).map(([k, list]) => {
   const total = list.reduce((a, b) => a + b, 0);
@@ -53,24 +53,25 @@ const LOCAL = /* glsl */ `
   uniform vec2 uOff;    // cell's top-left corner relative to the feet, pixels
   uniform float uSide;  // -1 mirrors the art
   uniform vec4 uPose;   // stretch x, stretch y, bend, lift (world units)
-  uniform vec3 uIdle;   // resting amount, phase, how labored
+  uniform vec4 uIdle;   // resting amount, phase, how labored, body size (1 = a person)
   uniform float uTime;
   varying vec2 vPx;
-  varying float vRise;  // pixels above the feet
   vec2 figureLocal() {
     vPx = uRect.xy + vec2(position.x + 0.5, 1.0 - position.y) * uRect.zw;
     vec2 p = vec2((uOff.x + (position.x + 0.5) * uRect.z) * uSide, uOff.y - (1.0 - position.y) * uRect.w);
-    vRise = p.y;
-    // Resting units shift their weight from foot to foot and swell with each breath.
-    float t = uTime + uIdle.y * 3.0;
-    float sway = (sin(t * 1.6) * 0.6 + sin(t * 0.65 + uIdle.y) * 0.4) * uIdle.x;
-    float breath = sin(t * ${BREATH_RATE}) * uIdle.x;
-    p.y *= uPose.y * (1.0 + breath * (0.011 + 0.012 * uIdle.z));
-    p.x *= uPose.x;
-    // Bend like a sapling: feet planted, the curve growing towards the head.
+    float rise = p.y / uIdle.w;
+    p *= uPose.xy;
     float h = max(p.y, 0.0) / ${HEAD_PX.toFixed(1)};
+    // Resting units give in the knees and chest with each breath, and shift their weight
+    // from foot to foot every other one. The upper body follows a moment later.
+    float t = uTime + uIdle.y * 3.0 - h * 0.14;
+    float sway = (sin(t * ${(BREATH_RATE / 2).toFixed(2)}) * 0.7 + sin(t * 0.65 + uIdle.y) * 0.3) * uIdle.x / uIdle.w;
+    float sunk = (0.5 - 0.5 * sin(t * ${BREATH_RATE.toFixed(2)})) * uIdle.x * uIdle.w;
+    p.y -= sunk * (smoothstep(${artPx(2)}, ${artPx(14)}, rise) * ${artPx(1.9)}
+      + smoothstep(${artPx(15)}, ${artPx(32)}, rise) * (${artPx(2.5)} + ${artPx(1.5)} * uIdle.z));
+    // Bend like a sapling: feet planted, the curve growing towards the head.
     float curve = h < 1.0 ? h * h : 2.0 * h - 1.0;
-    p.x += (uPose.z + sway * 0.035) * curve * ${HEAD_PX.toFixed(1)};
+    p.x += (uPose.z + sway * 0.07) * curve * ${HEAD_PX.toFixed(1)};
     return p * ${UNIT_PER_PX.toFixed(6)};
   }
 `;
@@ -89,25 +90,19 @@ const FRAGMENT = /* glsl */ `
   uniform vec2 uSize;
   uniform vec4 uTint;     // color + amount: hit flash, buffs, wounds
   uniform vec2 uFade;     // greyscale, opacity
-  uniform vec3 uIdle;
   uniform vec4 uOutline;  // color + strength
   uniform vec3 uUnitLight;
   uniform float uTime;
   varying vec2 vPx;
-  varying float vRise;
   void main() {
-    // The chest rises and falls, carrying shoulders, arms and head with it.
-    vec2 px = vPx;
-    float breath = 0.5 + 0.5 * sin((uTime + uIdle.y * 3.0) * ${BREATH_RATE});
-    px.y += (breath - 1.0) * uIdle.x * (1.3 + uIdle.z * 1.4) * ${artPx(1)} * smoothstep(${artPx(17)}, ${artPx(30)}, vRise);
-    vec4 c = texture2D(uMap, px / uSize, -0.5); // favor the sharper mip level
+    vec4 c = texture2D(uMap, vPx / uSize, -0.5); // favor the sharper mip level
     c.rgb *= uUnitLight;
     if (uOutline.a > 0.0 && c.a < 0.5) {
       vec2 s = uSize;
       float o = ${artPx(1)};
       float near = max(
-        max(texture2D(uMap, (px + vec2(1.0, 0.0) * o) / s).a, texture2D(uMap, (px - vec2(1.0, 0.0) * o) / s).a),
-        max(texture2D(uMap, (px + vec2(0.0, 1.0) * o) / s).a, texture2D(uMap, (px - vec2(0.0, 1.0) * o) / s).a));
+        max(texture2D(uMap, (vPx + vec2(1.0, 0.0) * o) / s).a, texture2D(uMap, (vPx - vec2(1.0, 0.0) * o) / s).a),
+        max(texture2D(uMap, (vPx + vec2(0.0, 1.0) * o) / s).a, texture2D(uMap, (vPx - vec2(0.0, 1.0) * o) / s).a));
       float k = step(0.5, near) * uOutline.a * (0.7 + 0.3 * sin(uTime * 4.0));
       c = mix(c, vec4(uOutline.rgb, 1.0), k * (1.0 - c.a));
     }
@@ -135,7 +130,6 @@ const SHADOW_FRAGMENT = /* glsl */ `
   uniform vec2 uSize;
   uniform vec2 uFade;
   varying vec2 vPx;
-  varying float vRise;
   void main() {
     if (texture2D(uMap, vPx / uSize).a < 0.5) discard;
     gl_FragColor = vec4(0.04, 0.06, 0.16, 0.36 * uFade.y);
@@ -145,11 +139,17 @@ const SHADOW_FRAGMENT = /* glsl */ `
 const QUAD = createSpriteQuad(10);
 QUAD.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 3); // widest weapon swing
 
-const loadHeroArt = (key) => loadSpriteTexture(`heroes/${key}.webp`, { adaptive: true });
+const fileOf = (key) => `heroes/${key}.webp`;
+const loadHeroArt = (key) => loadSpriteTexture(fileOf(key), { adaptive: true });
 
 /** Start fetching a hero's art early (e.g. while it is being drafted). */
 export function preloadHero(classKey) {
   if (HERO_SPRITES[classKey]) loadHeroArt(classKey).catch(() => {});
+}
+
+/** Keep only the heroes on the board in graphics memory. */
+export function freeHeroArt(figures) {
+  freeTextures('heroes', new Set(Array.from(figures, (fig) => fileOf(fig.hero))));
 }
 
 /** Short-lived copies of a moving figure, drawn from a small reusable pool. */
@@ -159,7 +159,7 @@ export class Afterimages {
       const uniforms = {
         uMap: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() },
         uOff: { value: new THREE.Vector2() }, uSide: { value: 1 }, uPose: { value: new THREE.Vector4() },
-        uTint: { value: new THREE.Vector4() }, uFade: { value: new THREE.Vector2() }, uIdle: { value: new THREE.Vector3() },
+        uTint: { value: new THREE.Vector4() }, uFade: { value: new THREE.Vector2() }, uIdle: { value: new THREE.Vector4(0, 0, 0, 1) },
         uOutline: { value: new THREE.Vector4() }, uTime: sharedUniforms.uTime, uUnitLight: sharedUniforms.uUnitLight,
       };
       const mesh = new THREE.Mesh(QUAD, new THREE.ShaderMaterial({
@@ -219,7 +219,7 @@ export class SpriteFigure extends THREE.Group {
       uPose: { value: new THREE.Vector4(1, 1, 0, 0) },
       uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
       uFade: { value: new THREE.Vector2(0, 1) },
-      uIdle: { value: new THREE.Vector3(1, phase, 0) },
+      uIdle: { value: new THREE.Vector4(1, phase, 0, 1) },
       uOutline: { value: new THREE.Vector4(1, 1, 1, 0) },
       uTime: sharedUniforms.uTime,
       uUnitLight: sharedUniforms.uUnitLight,
@@ -245,11 +245,12 @@ export class SpriteFigure extends THREE.Group {
 
   /** Put on a hero's art as soon as it has loaded. */
   wear(classKey) {
-    const key = HERO_SPRITES[classKey] ? classKey : 'knight';
+    const key = this.hero = HERO_SPRITES[classKey] ? classKey : 'knight';
     this.ready = loadHeroArt(key).then((tex) => {
       this.art = HERO_SPRITES[key];
       this.uniforms.uMap.value = tex;
       this.uniforms.uSize.value.set(...this.art.size);
+      this.uniforms.uIdle.value.w = Math.max(1, (this.art.tall ?? 0) / HEAD_PX);
       this._shown = '';
       this.stand();
       this.body.visible = this.shadow.visible = true;

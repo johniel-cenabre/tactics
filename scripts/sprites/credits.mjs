@@ -30,7 +30,7 @@ LPC heroes: ${everyone.join(', ')}.
 
 Terrain: ${TERRAIN_CREDITS.everyone}.
 
-## Terrain — \`terrain.webp\`, \`props.webp\`, \`story-map.webp\`
+## Terrain — \`terrain.webp\`, \`props.webp\`, \`story-map.webp\`, \`stages/*.webp\`
 
 Source: ${LPC_REVISED_SOURCE}
 License: ${TERRAIN_CREDITS.license}

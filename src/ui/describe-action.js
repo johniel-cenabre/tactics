@@ -24,11 +24,11 @@ export function describeCost({ cost, hpCost, allIn }) {
 function describeArea(state, unit, skill) {
   const found = unitsAround(state.units, unit, skill);
   if (!found.length) return [{ label: `No ${skill.affects} in reach`, tone: 'bad' }];
-  if (skill.affects === 'ally') return found.map((ally) => ({ label: `Reaches ${ally.name}`, tone: 'good' }));
-  return found.map((foe) => {
-    const { damage } = forecastSkill(unit, unit, skill, undefined, [{ ...foe, x: unit.x, y: unit.y }]);
-    const hit = Math.max(1, Math.round(damage * directionalMultiplier(unit, foe)));
-    return { label: hit >= endurance(foe) ? `Defeats ${foe.name}` : `${foe.name} takes ${hit}`, tone: 'good' };
+  return found.map((other) => {
+    const { damage } = forecastSkill(unit, unit, skill, undefined, [{ ...other, x: unit.x, y: unit.y }]);
+    if (!damage) return { label: `Reaches ${other.name}`, tone: 'good' };
+    const hit = Math.max(1, Math.round(damage * directionalMultiplier(unit, other)));
+    return { label: hit >= endurance(other) ? `Defeats ${other.name}` : `${other.name} takes ${hit}`, tone: 'good' };
   });
 }
 

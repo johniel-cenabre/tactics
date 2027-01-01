@@ -1,0 +1,1196 @@
+diff --git a/src/ai/helpers.js b/src/ai/helpers.js
+index 2081a36..a6e8c9a 100644
+--- a/src/ai/helpers.js
++++ b/src/ai/helpers.js
+@@ -9,6 +9,7 @@ import { getEffectiveStat, facingToward, moveTiles } from '../sim/unit.js';
+ import { getAvailableSkills } from '../sim/skills.js';
+ import { basicDamage, directionalMultiplier, evasion } from '../sim/combat.js';
+ import { getCenterTiles, getEnemyBaseTiles } from '../world/worldgen.js';
++import { whim } from './whim.js';
+ 
+ export const LOW_HP_THRESHOLD = 0.25;
+ export const CRITICAL_HP_RATIO = 0.03;
+@@ -434,7 +435,7 @@ export function moveTowardTargets(state, unit, targets, reachableTiles, occupied
+     const tile = bestAttackingTile(state, unit, reachableTiles.filter((t) => goals.has(state.tileKey(t.gx, t.gy))));
+     if (tile) return moveIntent(unit, tile.gx, tile.gy);
+   }
+-  const moves = moveTiles(unit);
++  const moves = moveTiles(unit) - Math.floor(whim(state, unit) * 2); // the Easy CPU dawdles a little
+   const result = pathToNearestTarget(state, unit, targets);
+   if (result) {
+     const toward = farthestUnoccupiedOnPath(result.path, moves, occupied, world);
+diff --git a/src/ai/objectives.js b/src/ai/objectives.js
+index 21693dd..1f72d61 100644
+--- a/src/ai/objectives.js
++++ b/src/ai/objectives.js
+@@ -19,6 +19,7 @@ export const NO_AIMS = {
+ const VIP_BOUNTY = 40;
+ const INTERCEPT_BOUNTY = 24;
+ const BLOCK_VALUE = 8;
++const LEAD_FOCUS = 3;
+ 
+ export function stageAims(state, unit) {
+   if (!state.story || unit.player !== 2) return NO_AIMS;
+@@ -64,7 +65,7 @@ function shield(state, unit, boss, aims) {
+   aims.position = (t) => position(t) - 1.5 * Math.max(0, turnsToWalk(state, unit, field, t) - 1.5);
+ }
+ 
+-/** Keep the runner closest to the goal away from it, and stand in the way at the end. */
++/** Turn back on the runner closest to the goal, all together, and stand in the way at the end. */
+ function guard(state, unit, goal, enemies, aims) {
+   const tiles = resolveReachTiles(state, goal).map((t) => ({ gx: t.x ?? t.gx, gy: t.y ?? t.gy }));
+   const runners = goal.unitTag ? enemies.filter((e) => e.tag === goal.unitTag) : enemies;
+@@ -73,12 +74,13 @@ function guard(state, unit, goal, enemies, aims) {
+   const field = distanceField(state.world, tiles);
+   const turnsAway = new Map(runners.map((e) => [e, turnsToWalk(state, e, field, { gx: e.x, gy: e.y })]));
+   const lead = runners.reduce((a, b) => (turnsAway.get(b) < turnsAway.get(a) ? b : a));
+-  const pressure = 1 / (0.5 + turnsAway.get(lead)); // 2 on the doorstep, fading with distance
++  const pressure = 3 / (0.5 + turnsAway.get(lead)); // 6 on the doorstep, fading with distance
+   const goalKeys = new Set(tiles.map((t) => state.tileKey(t.gx, t.gy)));
+   const { bounty, focus, position } = aims;
+   const near = (e) => (turnsAway.has(e) ? 1 / (0.5 + turnsAway.get(e)) : 0);
+   aims.bounty = (e) => bounty(e) + INTERCEPT_BOUNTY * Math.min(1, near(e));
+-  aims.focus = (e) => focus(e) * (1 + Math.min(1, near(e)));
++  const leadFocus = goal.unitTag ? 1 : LEAD_FOCUS; // whoever has to get there is hunted as it is
++  aims.focus = (e) => focus(e) * (1 + Math.min(1, near(e))) * (e === lead ? leadFocus : 1);
+   aims.position = (t) => {
+     const blocks = turnsAway.get(lead) <= 1.5 && goalKeys.has(state.tileKey(t.gx, t.gy)) ? BLOCK_VALUE : 0;
+     return position(t) + blocks - 0.25 * pressure * manhattan(t.gx, t.gy, lead.x, lead.y);
+diff --git a/src/ai/positions.js b/src/ai/positions.js
+index c12cb45..b4535e9 100644
+--- a/src/ai/positions.js
++++ b/src/ai/positions.js
+@@ -11,6 +11,7 @@ import { endurance } from '../sim/mp-shield.js';
+ import { vodooTargets } from '../sim/temp-effects.js';
+ import { moveTiles } from '../sim/unit.js';
+ import { livingAllies, livingEnemies, manhattan, playsSafe, turnsLeft } from './helpers.js';
++import { whim } from './whim.js';
+ 
+ const FAR = 99; // turns of walking when there is no way through
+ const fields = new WeakMap(); // world → Map(goal key → distances)
+@@ -174,6 +175,7 @@ export class PositionScorer {
+       v -= W.company * Math.max(0, nearest - this.supportRange);
+     }
+     v -= W.formation * (1 - this.urgency) * this.straying(tile); // at the end the center comes first
++    v += W.whim * whim(state, unit, key);
+     return v;
+   }
+ }
+diff --git a/src/ai/whim.js b/src/ai/whim.js
+new file mode 100644
+index 0000000..22278d1
+--- /dev/null
++++ b/src/ai/whim.js
+@@ -0,0 +1,11 @@
++// A little of a mind of one's own: in the opening the CPU picks differently, from match to
++// match, between moves about as good as each other, so that no battle can be learned by heart.
++// Later on, where it would cost the CPU games, it always makes its best move. Drawn from the
++// match's seed without using up its rolls, so the same match still plays out the same way.
++
++const OPENING_ROUNDS = 2;
++
++/** @returns {number} 0 to 1, the same all turn long for a unit and a key (such as a tile) */
++export function whim({ rng, round, turnCount }, unit, key = 0) {
++  return round > OPENING_ROUNDS ? 0 : rng.noise(turnCount, unit.id, key);
++}
+diff --git a/src/core/rng.js b/src/core/rng.js
+index 1004f41..1bc5e86 100644
+--- a/src/core/rng.js
++++ b/src/core/rng.js
+@@ -44,6 +44,11 @@ export class Rng {
+     return this._next();
+   }
+ 
++  /** Float in [0, 1) that depends on the seed and the keys alone and uses up none of the rolls. */
++  noise(...keys) {
++    return createSeededRandom(keys.reduce((h, k) => Math.imul(h ^ k, 0x5bd1e995) ^ (h >>> 15), this.seed >>> 0))();
++  }
++
+   /** Float in [min, max). */
+   range(min, max) {
+     return min + this._next() * (max - min);
+diff --git a/src/data/ai-config.js b/src/data/ai-config.js
+index f4d0c4c..6bd8863 100644
+--- a/src/data/ai-config.js
++++ b/src/data/ai-config.js
+@@ -41,5 +41,6 @@ export const AI_WEIGHTS = {
+   center: 14,          // holding the center when time runs out
+   powerup: 4,
+   company: 0.15,       // per tile between a supporter and the nearest ally
++  whim: 1,             // how far short of the best a move in the opening may fall
+   formation: 0.6,      // per tile a caster or ranged hero is away from the army or ahead of its front
+ };
+diff --git a/src/data/cutscenes.js b/src/data/cutscenes.js
+index 588e2d0..f1fef0f 100644
+--- a/src/data/cutscenes.js
++++ b/src/data/cutscenes.js
+@@ -21,6 +21,8 @@
+ //   all             several beats at once
+ // Who is not placed by the scene is the stage's own unit of that class, side and tag.
+ 
++import { CLASSES } from './classes.js';
++
+ /** @type {Record<string, { name: string, class: string, player: 1|2, level?: number, tag?: string }>} */
+ export const CAST = {
+   bram: { name: 'Bram', class: 'knight', player: 1 },
+@@ -36,6 +38,13 @@ export const CAST = {
+   brute: { name: 'Soldier', class: 'werewolf', player: 2 },
+ };
+ 
++/** What the goals call somebody of the story, such as "Gorrath the Berserker"; anyone else goes by their class. */
++export function storyName({ class: classKey, tag, player, trueForm }) {
++  const own = trueForm?.class ?? classKey;
++  const part = tag && Object.values(CAST).find((c) => c.tag === tag && c.class === own && c.player === player);
++  return part ? `${part.name} the ${CLASSES[own].name}` : CLASSES[own].name;
++}
++
+ export const CUTSCENES = {
+   'river-walk': {
+     before: {
+@@ -116,7 +125,7 @@ export const CUTSCENES = {
+         { say: 'gorrath', text: 'Captain! I can smell your boot polish from here! Come up, and I’ll give you a grave with a view!' },
+         { look: [12, 12] },
+         { say: 'bram', text: 'Loud, isn’t he?' },
+-        { say: 'wren', text: 'There are five more in those trees. He wants us to look at him and not at them.' },
++        { say: 'wren', text: 'There are others in those trees. He wants us to look at him and not at them.' },
+         { face: 'bram', to: [10, 1] },
+         { say: 'bram', text: 'Then look at them, Captain. But it’s his head that ends this.' },
+       ],
+diff --git a/src/data/maps/ashen-woods.json b/src/data/maps/ashen-woods.json
+index 7f96a76..465664d 100644
+--- a/src/data/maps/ashen-woods.json
++++ b/src/data/maps/ashen-woods.json
+@@ -753,6 +753,30 @@
+         "dy": 1
+       }
+     },
++    {
++      "player": 2,
++      "class": "gladiator",
++      "level": 1,
++      "x": 11,
++      "y": 2,
++      "facing": {
++        "dx": 0,
++        "dy": 1
++      },
++      "from": "normal"
++    },
++    {
++      "player": 2,
++      "class": "samurai",
++      "level": 1,
++      "x": 9,
++      "y": 2,
++      "facing": {
++        "dx": 0,
++        "dy": 1
++      },
++      "from": "hard"
++    },
+     {
+       "player": 2,
+       "class": "berserker",
+diff --git a/src/data/maps/broken-bridge.json b/src/data/maps/broken-bridge.json
+index 04b594e..5e9f483 100644
+--- a/src/data/maps/broken-bridge.json
++++ b/src/data/maps/broken-bridge.json
+@@ -680,7 +680,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+diff --git a/src/data/maps/final-vigil.json b/src/data/maps/final-vigil.json
+index f4c81b0..3085633 100644
+--- a/src/data/maps/final-vigil.json
++++ b/src/data/maps/final-vigil.json
+@@ -843,7 +843,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+@@ -876,7 +877,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 1,
+diff --git a/src/data/maps/iron-throne.json b/src/data/maps/iron-throne.json
+index 681dd38..251efa8 100644
+--- a/src/data/maps/iron-throne.json
++++ b/src/data/maps/iron-throne.json
+@@ -1152,7 +1152,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "normal"
+     },
+     {
+       "player": 2,
+@@ -1207,7 +1208,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+diff --git a/src/data/maps/sunken-keep.json b/src/data/maps/sunken-keep.json
+index 6a7ff8f..47a1dfd 100644
+--- a/src/data/maps/sunken-keep.json
++++ b/src/data/maps/sunken-keep.json
+@@ -889,7 +889,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+@@ -911,7 +912,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+@@ -934,17 +936,6 @@
+         "dx": 0,
+         "dy": 1
+       }
+-    },
+-    {
+-      "player": 2,
+-      "class": "assassin",
+-      "level": 1,
+-      "x": 16,
+-      "y": 12,
+-      "facing": {
+-        "dx": 0,
+-        "dy": 1
+-      }
+     }
+   ]
+ }
+\ No newline at end of file
+diff --git a/src/data/maps/the-long-march.json b/src/data/maps/the-long-march.json
+index 00f33e3..6bbb5ab 100644
+--- a/src/data/maps/the-long-march.json
++++ b/src/data/maps/the-long-march.json
+@@ -1001,7 +1001,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "normal"
+     }
+   ]
+ }
+diff --git a/src/data/maps/warlords-gate.json b/src/data/maps/warlords-gate.json
+index cf54365..098b576 100644
+--- a/src/data/maps/warlords-gate.json
++++ b/src/data/maps/warlords-gate.json
+@@ -979,7 +979,8 @@
+       "facing": {
+         "dx": 0,
+         "dy": 1
+-      }
++      },
++      "from": "hard"
+     },
+     {
+       "player": 2,
+@@ -994,7 +995,7 @@
+     },
+     {
+       "player": 2,
+-      "class": "samurai",
++      "class": "knight",
+       "level": 1,
+       "x": 14,
+       "y": 2,
+diff --git a/src/data/skills.js b/src/data/skills.js
+index 67ab218..76cc40a 100644
+--- a/src/data/skills.js
++++ b/src/data/skills.js
+@@ -105,7 +105,7 @@ export const CLASS_SKILLS = {
+   ],
+   shaman: [
+     { name: 'Vodoo', description: 'For 5 turns, share damage you take evenly with every target under Vodoo, and when one of them takes damage the others take 40% of it', cost: 3, target: 'enemy', range: 5, level: 1, effectKey: 'vodoo' },
+-    { name: 'Spirit Form', description: 'Turn into the hero who died last, with their stats and skills at your level, for 3 turns. You keep Vodoo, your MP and your percentage of HP, lose MP before HP, and can move and act again right away', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'spiritForm' },
++    { name: 'Spirit Form', description: 'Turn into the hero who died last, with their stats and skills at your level, for 3 turns. You keep Vodoo, your MP, your percentage of HP and your place in the turn order, lose MP before HP, and can move and act again right away', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'spiritForm' },
+   ],
+   oracle: [
+     { name: 'Foresight', description: 'Gain INT, DEX and MP based on INT for ally (3 turns) and self (2 turns)', cost: 4, target: 'ally', range: 6, level: 1, effectKey: 'foresight' },
+diff --git a/src/data/stage-stars.js b/src/data/stage-stars.js
+index f1d1433..f0aab4e 100644
+--- a/src/data/stage-stars.js
++++ b/src/data/stage-stars.js
+@@ -1,21 +1,8 @@
+ // The five stars of every story stage. Each is a goal of its own; a stage keeps every
+ // star earned on any attempt.
+ 
+-const SWIFT_SHARE = 0.7;
+-
+-const isSurvival = (stage) => !!stage.objectives?.win?.some((w) => w.type === 'survive');
+-
+-/** Everyone on the field when the stage begins. */
+-export function stageUnitCount(stage) {
+-  return stage.maxPlayerUnits + (stage.map.units?.length ?? 0);
+-}
+-
+-/** How many full rounds a stage lasts if nobody falls. */
+-export function stageRounds(stage) {
+-  return Math.ceil(stage.maxTurns / stageUnitCount(stage));
+-}
+-
+-const swiftRounds = (stage) => Math.max(2, Math.round(stageRounds(stage) * SWIFT_SHARE));
++/** Whether the goal is to hold out rather than to win in time. */
++export const isSurvival = (stage) => !!stage.objectives?.win?.some((w) => w.type === 'survive');
+ 
+ /** @returns {{ id: string, label: string }[]} */
+ export function stageStars(stage) {
+@@ -23,9 +10,7 @@ export function stageStars(stage) {
+     { id: 'clear', label: 'Clear the stage' },
+     { id: 'together', label: 'Bring everyone home' },
+     { id: 'healthy', label: 'Finish with half your squad’s health or more' },
+-    isSurvival(stage)
+-      ? { id: 'swift', label: 'Defeat at least half of the enemies' }
+-      : { id: 'swift', label: `Win in ${swiftRounds(stage)} rounds or fewer` },
++    { id: 'swift', label: isSurvival(stage) ? `Defeat at least ${stage.swift} enemies` : `Win in ${stage.swift} rounds or fewer` },
+     { id: 'daring', label: 'Clear it on Normal or Hard' },
+   ];
+ }
+@@ -37,12 +22,11 @@ export function stageStars(stage) {
+ export function earnedStars(stage, state, fallen) {
+   const squad = state.units.filter((u) => u.player === 1);
+   const total = (key) => squad.reduce((sum, u) => sum + Math.max(0, u[key]), 0);
+-  const foes = state.getLivingUnitsForPlayer(2).length + fallen[2];
+   return [
+     'clear',
+     fallen[1] === 0 && 'together',
+     total('hp') * 2 >= total('maxHp') && 'healthy',
+-    (isSurvival(stage) ? fallen[2] * 2 >= foes : state.round <= swiftRounds(stage)) && 'swift',
++    (isSurvival(stage) ? fallen[2] >= stage.swift : state.round <= stage.swift) && 'swift',
+     state.aiDifficulty !== 'easy' && 'daring',
+   ].filter(Boolean);
+ }
+diff --git a/src/data/stages.js b/src/data/stages.js
+index c387694..b62a36d 100644
+--- a/src/data/stages.js
++++ b/src/data/stages.js
+@@ -1,6 +1,8 @@
+ // Story stage catalog. Each stage references a map JSON and battle rules.
+ 
++import { AI_DIFFICULTY_OPTIONS } from './ai-config.js';
+ import { CLASS_KEYS } from './classes.js';
++import { storyName } from './cutscenes.js';
+ import { worldFromMap } from '../world/map-format.js';
+ import riverWalk from './maps/river-walk.json';
+ import marshLand from './maps/marsh-land.json';
+@@ -40,19 +42,30 @@ export function getStageIndex(id) {
+   return STAGES.findIndex((s) => s.id === id);
+ }
+ 
+-/**
+- * Human-readable objective lines for the level select.
+- * @param {number} [units] units on the field, to word turn limits as rounds
+- */
+-export function describeObjectives(objectives, units = 0) {
++const rank = (difficulty) => AI_DIFFICULTY_OPTIONS.findIndex((o) => o.value === difficulty);
++
++/** The units a stage's map brings at a difficulty: those marked `from` stay away below it. */
++export function stageUnits({ map }, difficulty) {
++  return (map.units ?? []).filter((u) => rank(difficulty) >= rank(u.from ?? 'easy'));
++}
++
++/** Unit turns a stage lasts: its rounds, with everybody who starts taking a turn in each. */
++export function stageTurns(stage, difficulty) {
++  return stage.rounds * (stage.maxPlayerUnits + stageUnits(stage, difficulty).length);
++}
++
++/** Human-readable objective lines for the level select. */
++export function describeObjectives(stage, difficulty) {
++  const { objectives, rounds } = stage, units = stageUnits(stage, difficulty);
++  const named = (tag) => { const unit = units.find((u) => u.tag === tag); return unit ? storyName(unit) : tag; };
+   const lines = [];
+   for (const w of objectives?.win || []) {
+     if (w.type === 'eliminate') lines.push('Defeat all enemies');
+-    else if (w.type === 'boss') lines.push('Defeat the boss');
+-    else if (w.type === 'survive') lines.push(units ? `Survive about ${Math.ceil(w.turns / units)} rounds` : 'Survive until time runs out');
++    else if (w.type === 'boss') lines.push(`Defeat ${named(w.tag || 'boss')}`);
++    else if (w.type === 'survive') lines.push(`Hold out for at least ${rounds} rounds`);
+     else if (w.type === 'hold') lines.push('Hold the center when time runs out, or defeat all enemies');
+     else if (w.type === 'reach') {
+-      if (w.unitTag) lines.push(`Escort ${w.unitTag} to the objective`);
++      if (w.unitTag) lines.push(`Escort ${named(w.unitTag)} to the enemy base`);
+       else if (w.target === 'enemyBase') lines.push('Reach the enemy base');
+       else {
+         const n = (w.tiles || []).length;
+@@ -61,12 +74,14 @@ export function describeObjectives(objectives, units = 0) {
+     }
+   }
+   for (const l of objectives?.lose || []) {
+-    if (l.type === 'protect') lines.push(`Keep ${l.tag || 'VIP'} alive`);
++    if (l.type === 'protect') lines.push(`Keep ${named(l.tag)} alive`);
+   }
+   if (lines.length === 0) lines.push('Defeat all enemies');
+   return lines;
+ }
+ 
++// rounds: how long a stage lasts if nobody falls; it lasts longer when somebody does
++// swift:  what its speed star asks, in rounds to win in, or in enemies to defeat where the goal is to hold out
+ export const STAGES = [
+   {
+     id: 'river-walk',
+@@ -77,7 +92,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'mage', 'monk', 'hunter', 'lancer', 'assassin', 'ranger', 'paladin'],
+     },
+-    maxTurns: 90,
++    rounds: 11,
++    swift: 8,
+     objectives: {
+       win: [{ type: 'hold' }],
+       lose: [],
+@@ -92,7 +108,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['witch', 'shaman', 'necromancer', 'alchemist', 'ghoul', 'vampire', 'cannibal', 'berserker', 'druid', 'demon'],
+     },
+-    maxTurns: 80,
++    rounds: 11,
++    swift: 4,
+     objectives: {
+       win: [{ type: 'reach', target: 'enemyBase' }],
+       lose: [],
+@@ -107,7 +124,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'monk', 'lancer', 'hunter', 'assassin', 'samurai', 'werewolf', 'ranger', 'bandit', 'treant'],
+     },
+-    maxTurns: 72,
++    rounds: 7,
++    swift: 5,
+     objectives: {
+       win: [{ type: 'boss', tag: 'boss' }],
+       lose: [],
+@@ -122,9 +140,10 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'paladin', 'monk', 'blacksmith', 'mage', 'ranger', 'hunter', 'amazon'],
+     },
+-    maxTurns: 60,
++    rounds: 5,
++    swift: 2,
+     objectives: {
+-      win: [{ type: 'survive', turns: 60 }],
++      win: [{ type: 'survive' }],
+       lose: [],
+     },
+   },
+@@ -137,7 +156,8 @@ export const STAGES = [
+     classPool: {
+       ban: ['barbarian', 'necromancer', 'vampire', 'cannibal', 'ghoul'],
+     },
+-    maxTurns: 60,
++    rounds: 6,
++    swift: 4,
+     objectives: {
+       win: [{ type: 'reach', target: 'enemyBase' }],
+       lose: [],
+@@ -152,7 +172,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'paladin', 'monk', 'lancer', 'samurai', 'werewolf', 'berserker', 'amazon', 'gladiator'],
+     },
+-    maxTurns: 50,
++    rounds: 5,
++    swift: 3,
+     objectives: {
+       win: [{ type: 'reach', target: 'enemyBase', unitTag: 'envoy' }],
+       lose: [{ type: 'protect', tag: 'envoy' }],
+@@ -167,7 +188,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'mage', 'monk', 'lancer', 'hunter', 'assassin', 'paladin', 'samurai', 'ranger', 'ninja', 'bandit', 'gladiator'],
+     },
+-    maxTurns: 105,
++    rounds: 7,
++    swift: 8,
+     objectives: {
+       win: [
+         { type: 'boss', tag: 'boss' },
+@@ -185,7 +207,8 @@ export const STAGES = [
+     classPool: {
+       allow: ['mage', 'witch', 'shaman', 'oracle', 'exorcist', 'alchemist', 'ranger', 'hunter', 'assassin', 'ninja', 'druid', 'fallen'],
+     },
+-    maxTurns: 65,
++    rounds: 6,
++    swift: 4,
+     objectives: {
+       win: [{
+         type: 'reach',
+@@ -205,9 +228,10 @@ export const STAGES = [
+     classPool: {
+       allow: ['knight', 'paladin', 'monk', 'blacksmith', 'berserker', 'barbarian', 'samurai', 'amazon', 'lancer'],
+     },
+-    maxTurns: 80,
++    rounds: 6,
++    swift: 4,
+     objectives: {
+-      win: [{ type: 'survive', turns: 80 }],
++      win: [{ type: 'survive' }],
+       lose: [{ type: 'protect', tag: 'seer' }],
+     },
+   },
+@@ -218,7 +242,8 @@ export const STAGES = [
+     map: ironThrone,
+     maxPlayerUnits: 8,
+     classPool: {},
+-    maxTurns: 182,
++    rounds: 11,
++    swift: 10,
+     objectives: {
+       win: [
+         { type: 'eliminate' },
+diff --git a/src/editor/editor-controller.js b/src/editor/editor-controller.js
+index b9a69ba..6c22435 100644
+--- a/src/editor/editor-controller.js
++++ b/src/editor/editor-controller.js
+@@ -194,6 +194,7 @@ export class EditorController {
+           facing: u.facing || defaultFacing(u.player),
+         };
+         if (u.tag) entry.tag = u.tag;
++        if (u.from) entry.from = u.from;
+         return entry;
+       }),
+     };
+diff --git a/src/main.js b/src/main.js
+index 40f2838..5990349 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -40,7 +40,7 @@ import { resetClassRecord } from './sim/records.js';
+ import { EditorController } from './editor/editor-controller.js';
+ import { bindBattleView, frameGame } from './ui/battle-view.js';
+ import { bindStayAwake } from './ui/stay-awake.js';
+-import { STAGES, getStageById, getStageIndex, resolveClassPool, stageWorld } from './data/stages.js';
++import { STAGES, getStageById, getStageIndex, resolveClassPool, stageTurns, stageUnits, stageWorld } from './data/stages.js';
+ import { getUnlockedStageIndex, markSceneSeen, saveStoryDifficulty } from './data/story-progress.js';
+ import { CUTSCENES } from './data/cutscenes.js';
+ import { Cutscenes } from './story/cutscenes.js';
+@@ -96,7 +96,7 @@ function main() {
+   const sounds = new SoundBoard(preferences().volume);
+   bindSounds(bus, state, sounds);
+   const cutscenes = new Cutscenes({
+-    state, units: renderer.units, view: renderer.view, camera, daylight: renderer.daylight, tween: renderer.tween,
++    state, units: renderer.units, powerups: renderer.powerups, view: renderer.view, camera, daylight: renderer.daylight, tween: renderer.tween,
+     playSound: (name) => sounds.play(name),
+   });
+   const music = new MusicPlayer();
+@@ -285,7 +285,7 @@ function main() {
+     state.settings = createSettings({
+       gridW: stage.map.w,
+       gridH: stage.map.h,
+-      maxTurns: stage.maxTurns || DEFAULT_SETTINGS.maxTurns,
++      maxTurns: stageTurns(stage, state.aiDifficulty),
+       draftPicksPerPlayer: stage.maxPlayerUnits || DEFAULT_SETTINGS.draftPicksPerPlayer,
+       moveDurationMs: DEFAULT_SETTINGS.moveDurationMs,
+     });
+@@ -296,7 +296,7 @@ function main() {
+     state.world = stageWorld(stage);
+     renderer.view.setWorld(state.world);
+     bus.emit('worldRebuilt', {});
+-    addMapUnits(state, stage.map).forEach((unit) => renderer.units.addUnit(unit));
++    addMapUnits(state, { ...stage.map, units: stageUnits(stage, state.aiDifficulty) }).forEach((unit) => renderer.units.addUnit(unit));
+     renderer.units.updateBorders();
+     input.clearSelection();
+ 
+diff --git a/src/sim/skills.js b/src/sim/skills.js
+index af576a5..82b435c 100644
+--- a/src/sim/skills.js
++++ b/src/sim/skills.js
+@@ -25,19 +25,23 @@ function skillsOf(state, unit) {
+   return [...ownSkills(unit), ...lent];
+ }
+ 
+-/** Skills for a unit with disabled flags computed. */
++/** What keeps a unit from using a skill right now, or null. */
++function obstacle(state, unit, s) {
++  const payer = s.lender ?? unit;
++  if (payer.level < (s.level || 1)) return 'level';
++  if (s.possessed && !s.lender) return 'possession';
++  if (s.effectKey === 'possess' && state.possession) return 'possessing';
++  if (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) return 'fallen';
++  if (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)) return 'fallen';
++  return payer.mp < (s.cost ?? 0) ? 'cost' : null;
++}
++
++/** Skills for a unit, each with what stands in its way, if anything. */
+ export function getAvailableSkills(state, unit) {
+-  return skillsOf(state, unit).map((s) => ({
+-    ...s,
+-    disabled:
+-      s.disabled === true ||
+-      (s.lender ?? unit).level < (s.level || 1) ||
+-      (s.cost != null && (s.lender ?? unit).mp < s.cost) ||
+-      (s.possessed && !s.lender) ||
+-      (s.effectKey === 'possess' && !!state.possession) ||
+-      (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) ||
+-      (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)),
+-  }));
++  return skillsOf(state, unit).map((s) => {
++    const missing = obstacle(state, unit, s);
++    return { ...s, missing, disabled: !!missing };
++  });
+ }
+ 
+ /** Valid target tiles (with the target unit) for a skill. */
+diff --git a/src/sim/story.js b/src/sim/story.js
+index 0aa5ae5..a4be3db 100644
+--- a/src/sim/story.js
++++ b/src/sim/story.js
+@@ -1,6 +1,7 @@
+ // Story-mode objective evaluation. Pure: reads state.story + units/turnCount.
+ 
+ import { getEnemyBaseTiles } from '../world/worldgen.js';
++import { storyName } from '../data/cutscenes.js';
+ import { centerStanding } from './center.js';
+ import { isInFight } from './unit.js';
+ 
+@@ -36,9 +37,8 @@ function winBoss(state, obj) {
+   return !boss || boss.hp <= 0;
+ }
+ 
+-function winSurvive(state, obj) {
+-  const turns = Math.max(0, obj.turns | 0);
+-  return state.turnCount >= turns;
++function winSurvive(state) {
++  return state.turnCount >= state.settings.maxTurns;
+ }
+ 
+ function winReach(state, obj) {
+@@ -72,7 +72,7 @@ function checkWinEntry(state, obj) {
+   switch (obj.type) {
+     case 'eliminate': return winEliminate(state);
+     case 'boss': return winBoss(state, obj);
+-    case 'survive': return winSurvive(state, obj);
++    case 'survive': return winSurvive(state);
+     case 'reach': return winReach(state, obj);
+     case 'hold': return winHold(state);
+     default: return false;
+@@ -99,7 +99,8 @@ export function evaluateStory(state) {
+   }
+   for (const l of objectives.lose || []) {
+     if (l.type === 'protect' && checkLoseProtect(state, l)) {
+-      return { outcome: 'lose', title: `Defeat — ${l.tag || 'VIP'} was lost.` };
++      const vip = findByTag(state, l.tag);
++      return { outcome: 'lose', title: `Defeat — ${vip ? storyName(vip) : l.tag} was lost.` };
+     }
+   }
+ 
+@@ -132,16 +133,14 @@ export function storyObjectiveProgress(state) {
+     } else if (w.type === 'boss') {
+       const boss = findByTag(state, w.tag || 'boss');
+       const dead = !boss || boss.hp <= 0;
+-      lines.push({ text: dead ? 'Boss defeated' : `Defeat boss: ${boss?.name || w.tag}`, done: dead });
++      lines.push({ text: dead ? 'Boss defeated' : `Defeat ${storyName(boss)}`, done: dead });
+     } else if (w.type === 'survive') {
+-      const turns = w.turns | 0;
+-      lines.push({
+-        text: `Hold out for ${Math.max(0, Math.ceil((turns - state.turnCount) / Math.max(1, state.getLivingUnits?.().length ?? 1)))} more rounds`,
+-        done: state.turnCount >= turns,
+-      });
++      const rounds = Math.max(0, state.roundsLeft());
++      lines.push({ text: `Hold out for ${rounds} more round${rounds === 1 ? '' : 's'}`, done: winSurvive(state) });
+     } else if (w.type === 'reach') {
+-      const text = w.unitTag
+-        ? `Escort ${w.unitTag} to the objective`
++      const escorted = findByTag(state, w.unitTag);
++      const text = escorted
++        ? `Escort ${storyName(escorted)} to the enemy base`
+         : w.target === 'enemyBase'
+           ? 'Reach the enemy base'
+           : 'Reach the objective';
+@@ -153,7 +152,7 @@ export function storyObjectiveProgress(state) {
+       const vip = findByTag(state, l.tag);
+       const alive = vip && vip.hp > 0;
+       lines.push({
+-        text: alive ? `Protect ${vip.name || l.tag}` : `${l.tag || 'VIP'} fallen`,
++        text: `${alive ? 'Protect' : 'Lost:'} ${vip ? storyName(vip) : l.tag}`,
+         done: !alive,
+         danger: true,
+       });
+diff --git a/src/sim/summon.js b/src/sim/summon.js
+index 05f3a64..0a90383 100644
+--- a/src/sim/summon.js
++++ b/src/sim/summon.js
+@@ -9,9 +9,11 @@ import { clearEffects, endures, onLoan } from './temp-effects.js';
+ import { recordClassKill } from './records.js';
+ import { turnBack } from './transform.js';
+ 
++/** Whoever took another shape keeps their own place in the turn order: going from last to first would give them two turns in a row. */
++const ownStat = (unit, key) => getEffectiveStat({ ...unit, ...unit.trueForm }, key);
++
+ /** Sorts the quicker unit first. */
+-const bySpeed = (a, b) => getEffectiveStat(b, 'agi') - getEffectiveStat(a, 'agi')
+-  || getEffectiveStat(b, 'dex') - getEffectiveStat(a, 'dex');
++const bySpeed = (a, b) => ownStat(b, 'agi') - ownStat(a, 'agi') || ownStat(b, 'dex') - ownStat(a, 'dex');
+ 
+ export function buildInitiativeOrder(state) {
+   return state.units.filter(isInFight).sort(bySpeed).map((u) => u.id);
+diff --git a/src/story/cutscenes.js b/src/story/cutscenes.js
+index ee6df93..6fddd29 100644
+--- a/src/story/cutscenes.js
++++ b/src/story/cutscenes.js
+@@ -18,8 +18,8 @@ const CLOSE_UP = 0.54;
+ const HEADROOM = 0.7;
+ 
+ export class Cutscenes {
+-  constructor({ state, units, view, camera, daylight, tween, playSound }) {
+-    Object.assign(this, { state, units, view, camera, daylight, tween, playSound });
++  constructor({ state, units, powerups, view, camera, daylight, tween, playSound }) {
++    Object.assign(this, { state, units, powerups, view, camera, daylight, tween, playSound });
+     /** The scene on screen: { over } once the player skips it. */
+     this._run = null;
+     /** @type {Map<string, object>} cast key → the unit standing in for them */
+@@ -37,7 +37,7 @@ export class Cutscenes {
+    * @param {object} scene one of CUTSCENES
+    * @param {{ over?: string, name: string }} [o.title] card shown while the camera arrives
+    * @param {number} [o.hush] how long a battle that just ended sinks in before the curtain falls
+-   * @param {boolean} [o.emptied] take everybody off the board first
++   * @param {boolean} [o.emptied] take everybody and every gem off the board first
+    * @param {() => void} [o.next] called behind the curtain once the scene is over or skipped
+    */
+   async play(scene, { title = null, hush = 0, emptied = false, next } = {}) {
+@@ -53,7 +53,10 @@ export class Cutscenes {
+       if (gone()) return;
+     }
+ 
+-    if (emptied) this.units.clear();
++    if (emptied) {
++      this.units.clear();
++      this.powerups.clear();
++    }
+     this.units.bare = true;
+     await this._set(scene);
+     if (gone()) return;
+diff --git a/src/styles/story-select.css b/src/styles/story-select.css
+index 0432568..06749b4 100644
+--- a/src/styles/story-select.css
++++ b/src/styles/story-select.css
+@@ -52,6 +52,6 @@
+   .stage-play { box-shadow: 0 8px 0 var(--navy-deep); }
+ }
+ @media (max-width: 680px) {
+-  .story-body { grid-template-columns: 1fr; }
++  .story-body { flex: none; grid-template-columns: 1fr; }
+   .stage-details { max-height: none; }
+ }
+diff --git a/src/ui/components/stage-preview.js b/src/ui/components/stage-preview.js
+index e0ed262..4aebeed 100644
+--- a/src/ui/components/stage-preview.js
++++ b/src/ui/components/stage-preview.js
+@@ -1,7 +1,7 @@
+ import { LitElement, html } from 'lit';
+ import { lightsOf } from '../../data/daylight.js';
+ import { TILE_PX } from '../../data/terrain-sprites.js';
+-import { stageWorld } from '../../data/stages.js';
++import { stageUnits, stageWorld } from '../../data/stages.js';
+ import { paintGround } from '../../render/terrain/ground-painter.js';
+ import { propsOf } from '../../render/terrain/props.js';
+ import { wallTiles } from '../../render/terrain/stage-land.js';
+@@ -12,17 +12,17 @@ const CREST = { 1: '#5b8cff', 2: '#ef5a50' };
+ const TILE = 28; // canvas pixels per tile
+ 
+ class StagePreview extends LitElement {
+-  static properties = { stage: { attribute: false } };
++  static properties = { stage: { attribute: false }, difficulty: { attribute: false } };
+   createRenderRoot() { return this; }
+ 
+   updated(changed) {
+-    if (changed.has('stage')) this._paint(this.stage);
++    if (changed.has('stage') || changed.has('difficulty')) this._paint(this.stage, this.difficulty);
+   }
+ 
+-  async _paint(stage) {
++  async _paint(stage, difficulty) {
+     const world = stageWorld(stage), { w, h } = world;
+     const art = await loadTerrainImages(world.look);
+-    if (stage !== this.stage) return; // another stage was picked meanwhile
++    if (stage !== this.stage || difficulty !== this.difficulty) return; // something else was picked meanwhile
+     const canvas = this.querySelector('canvas');
+     canvas.width = w * TILE;
+     canvas.height = h * TILE;
+@@ -35,7 +35,7 @@ class StagePreview extends LitElement {
+       else this._wall(g, art, it);
+     }
+     this._tint(g, art.stage?.look, canvas);
+-    for (const u of stage.map.units ?? []) this._crest(g, u);
++    for (const u of stageUnits(stage, difficulty)) this._crest(g, u);
+   }
+ 
+   _prop(g, art, { x, y, rect: [sx, sy, w, h], scale, dx, dz, up }) {
+diff --git a/src/ui/components/story-select.js b/src/ui/components/story-select.js
+index 0820301..78970ca 100644
+--- a/src/ui/components/story-select.js
++++ b/src/ui/components/story-select.js
+@@ -2,7 +2,7 @@ import { LitElement, html } from 'lit';
+ import { SignalWatcher, uiState } from '../../core/store.js';
+ import { actions } from '../actions.js';
+ import { STAGES, describeObjectives, resolveClassPool } from '../../data/stages.js';
+-import { stageRounds, stageStars, stageUnitCount } from '../../data/stage-stars.js';
++import { isSurvival, stageStars } from '../../data/stage-stars.js';
+ import { CLASSES, CLASS_KEYS } from '../../data/classes.js';
+ import { AI_DIFFICULTY_OPTIONS } from '../../data/ai-config.js';
+ import { MAP_TILES, roadTo, STOPS } from '../../data/story-map.js';
+@@ -69,17 +69,17 @@ class StorySelect extends SignalWatcher(LitElement) {
+   }
+ 
+   /** @param {boolean} watchable whether its cutscenes can be watched without giving anything away */
+-  _details(stage, { locked, watchable, stars }) {
++  _details(stage, { locked, watchable, stars, difficulty }) {
+     const pool = resolveClassPool(stage.classPool);
+     const goals = stageStars(stage), kept = stars[stage.id] || [];
+     return html`
+       <section class="panel stage-details" aria-live="polite" aria-label="${stage.name}">
+-        <stage-preview .stage=${stage}></stage-preview>
++        <stage-preview .stage=${stage} .difficulty=${difficulty}></stage-preview>
+         <h2 class="title">${stage.name}</h2>
+         <p>${stage.description}</p>
+         ${watchable ? html`<button type="button" class="link-btn" @click=${() => actions.watchScenes(stage.id)}>Watch the cutscenes</button>` : ''}
+-        <ul class="stage-goals">${describeObjectives(stage.objectives, stageUnitCount(stage)).map((o) => html`<li>${o}</li>`)}</ul>
+-        <p class="stage-facts">Bring ${stage.maxPlayerUnits} units. About ${stageRounds(stage)} rounds.</p>
++        <ul class="stage-goals">${describeObjectives(stage, difficulty).map((o) => html`<li>${o}</li>`)}</ul>
++        <p class="stage-facts">Bring ${stage.maxPlayerUnits} units.${isSurvival(stage) ? '' : ` You have at least ${stage.rounds} rounds.`}</p>
+         ${starGoals(goals, kept)}
+         <h3>${pool.size === CLASS_KEYS.length ? 'Every class can join' : 'Classes you can bring'}</h3>
+         ${pool.size === CLASS_KEYS.length ? '' : html`
+@@ -119,6 +119,7 @@ class StorySelect extends SignalWatcher(LitElement) {
+             locked: current > unlocked,
+             watchable: !!s.stars[STAGES[current].id] || s.seenScenes.includes(`${STAGES[current].id}/before`),
+             stars: s.stars,
++            difficulty: s.storyDifficulty,
+           })}
+         </div>
+       </main>`;
+diff --git a/src/ui/components/turn-menu.js b/src/ui/components/turn-menu.js
+index 1903b39..5458f0e 100644
+--- a/src/ui/components/turn-menu.js
++++ b/src/ui/components/turn-menu.js
+@@ -69,10 +69,15 @@ class TurnMenu extends SignalWatcher(LitElement) {
+   }
+ 
+   _skillNote(sk) {
+-    if (sk.locked) return `Unlocks at level ${sk.level}`;
+-    if (sk.forPossessed) return 'For an ally under Possess';
+     const cost = describeCost(sk) + (sk.paidBy ? ` from ${sk.paidBy}` : '');
+-    return sk.disabled ? `Needs ${cost}` : cost;
++    switch (sk.missing) {
++      case 'level': return `Unlocks at level ${sk.level}`;
++      case 'possession': return 'For an ally under Possess';
++      case 'possessing': return 'You already control an ally';
++      case 'fallen': return 'Nobody has fallen yet';
++      case 'cost': return `Needs ${cost}`;
++      default: return cost;
++    }
+   }
+ 
+   _skillList(skills) {
+diff --git a/src/ui/store-bindings.js b/src/ui/store-bindings.js
+index 7f016de..ca4725a 100644
+--- a/src/ui/store-bindings.js
++++ b/src/ui/store-bindings.js
+@@ -33,12 +33,12 @@ export function bindStore(state, bus, rally) {
+       allIn: !!s.allIn,
+       deadly: !!s.allIn || s.hpCost >= unit.hp, // paying for it takes the last HP
+       paidBy: s.lender?.name ?? null,
+-      forPossessed: !!s.possessed && !s.lender,
+       level: s.level || 1,
+       range: s.range || 0,
+       description: s.description || '',
+-      disabled: !!s.disabled,
+-      locked: (s.lender ?? unit).level < (s.level || 1),
++      disabled: s.disabled,
++      missing: s.missing,
++      locked: s.missing === 'level',
+       target: s.target,
+     }));
+   };
+diff --git a/src/world/map-format.js b/src/world/map-format.js
+index 8ce1f42..d8ca5ba 100644
+--- a/src/world/map-format.js
++++ b/src/world/map-format.js
+@@ -100,6 +100,7 @@ export function mapFromWorld(world, units = [], name = 'Untitled') {
+       facing: u.facing ? { dx: u.facing.dx, dy: u.facing.dy } : defaultFacing(u.player),
+     };
+     if (u.tag) entry.tag = u.tag;
++    if (u.from) entry.from = u.from;
+     return entry;
+   });
+   return {
+@@ -176,6 +177,7 @@ export function unitsFromMap(map) {
+         : defaultFacing(u.player),
+     };
+     if (u.tag) entry.tag = u.tag;
++    if (u.from) entry.from = u.from;
+     return entry;
+   });
+ }
+diff --git a/test/cutscenes.test.js b/test/cutscenes.test.js
+index 093b305..a2a32e0 100644
+--- a/test/cutscenes.test.js
++++ b/test/cutscenes.test.js
+@@ -1,7 +1,7 @@
+ import { describe, it, expect } from 'vitest';
+ import { CAST, CUTSCENES } from '../src/data/cutscenes.js';
+ import { CLASS_SKILLS } from '../src/data/skills.js';
+-import { STAGES } from '../src/data/stages.js';
++import { STAGES, stageUnits } from '../src/data/stages.js';
+ import { getPath, isWalkable } from '../src/world/grid.js';
+ import { worldFromMap } from '../src/world/map-format.js';
+ 
+@@ -21,7 +21,7 @@ function rehearse(stage, part) {
+     if (Array.isArray(who)) return who;
+     if (!places.has(who)) {
+       const { class: classKey, player, tag } = CAST[who];
+-      const unit = part === 'before' && stage.map.units.find((u) => u.class === classKey && u.player === player && (!tag || u.tag === tag));
++      const unit = part === 'before' && stageUnits(stage, 'easy').find((u) => u.class === classKey && u.player === player && (!tag || u.tag === tag));
+       if (unit) places.set(who, [unit.x, unit.y]);
+       else problems.push(`${who} is not there`);
+     }
+diff --git a/test/map-format.test.js b/test/map-format.test.js
+index deb45d2..0279697 100644
+--- a/test/map-format.test.js
++++ b/test/map-format.test.js
+@@ -61,7 +61,7 @@ describe('map-format', () => {
+     map.height[2][2] = 1;
+     map.units = [
+       { player: 1, class: 'knight', level: 2, x: 4, y: 7, facing: { dx: 0, dy: -1 }, tag: 'vip' },
+-      { player: 2, class: 'mage', level: 1, x: 5, y: 0, tag: 'boss' },
++      { player: 2, class: 'mage', level: 1, x: 5, y: 0, tag: 'boss', from: 'normal' },
+     ];
+ 
+     const world = worldFromMap(map);
+@@ -89,6 +89,7 @@ describe('map-format', () => {
+     expect(again.units[0].tag).toBe('vip');
+     expect(again.units[1].class).toBe('mage');
+     expect(again.units[1].tag).toBe('boss');
++    expect(again.units.map((u) => u.from)).toEqual([undefined, 'normal']);
+   });
+ 
+   it('validateMap rejects non-string tags', () => {
+diff --git a/test/playing-ai.test.js b/test/playing-ai.test.js
+index 9a259a6..7e50082 100644
+--- a/test/playing-ai.test.js
++++ b/test/playing-ai.test.js
+@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
+ import { GameState } from '../src/sim/state.js';
+ import { TileType } from '../src/world/tile-types.js';
+ import { flatWorld } from './helpers.js';
++import { decideIntent } from '../src/ai/planner.js';
+ import { decidePlayingIntent } from '../src/ai/playing-ai.js';
+ import { listStrikes } from '../src/ai/strikes.js';
+ import { mayPayHp } from '../src/ai/hp-rules.js';
+@@ -71,6 +72,18 @@ describe('AI helpers', () => {
+     expect(gazesAt({ hp: 20 }, {})).toBe(2);
+   });
+ 
++  it('opens every match a little differently, and the same match the same way', () => {
++    const openings = (round) => new Set([1, 2, 3, 4, 5, 6].flatMap((seed) => [seed, seed]).map((seed) => {
++      const state = playingState({ round, aiDifficulty: 'hard', units: [unit({ x: 2, y: 1, mp: 0 }), unit({ id: 2, player: 2, x: 8, y: 9 })] });
++      state.rng.reseed(seed);
++      const { type, toGx, toGy } = decideIntent(state, state.units[0]);
++      return [type, toGx, toGy].join();
++    }));
++    expect(openings(1).size).toBeGreaterThan(1);
++    expect(openings(1).size).toBeLessThanOrEqual(6);
++    expect(openings(3).size).toBe(1);
++  });
++
+   it('pays HP for a skill from 40% HP up, or for a sure kill, but never its life', () => {
+     const skill = { hpCost: 3 };
+     expect(mayPayHp(unit({ hp: 12 }), skill)).toBe(true);
+diff --git a/test/rng.test.js b/test/rng.test.js
+index 6043bfe..75753cc 100644
+--- a/test/rng.test.js
++++ b/test/rng.test.js
+@@ -33,6 +33,13 @@ describe('seeded rng', () => {
+     }
+   });
+ 
++  it('noise goes by the seed and its keys, and uses up no rolls', () => {
++    const r = new Rng(5), untouched = new Rng(5);
++    expect(r.noise(1, 2)).toBe(r.noise(1, 2));
++    expect(new Set([r.noise(1, 2), r.noise(2, 1), r.noise(1, 3), new Rng(6).noise(1, 2)]).size).toBe(4);
++    expect(r.next()).toBe(untouched.next());
++  });
++
+   it('string seeds are stable', () => {
+     const f = createSeededRandom('hello');
+     const g = createSeededRandom('hello');
+diff --git a/test/spirit-form.test.js b/test/spirit-form.test.js
+index 7452c16..593ca32 100644
+--- a/test/spirit-form.test.js
++++ b/test/spirit-form.test.js
+@@ -4,7 +4,7 @@ import { GameController } from '../src/sim/commands.js';
+ import { applyDamage } from '../src/sim/combat.js';
+ import { applySkillEffect, getAvailableSkills } from '../src/sim/skills.js';
+ import { GameState } from '../src/sim/state.js';
+-import { handleUnitDeath } from '../src/sim/summon.js';
++import { buildInitiativeOrder, handleUnitDeath } from '../src/sim/summon.js';
+ import { lastFallen } from '../src/sim/transform.js';
+ import { endTurn, levelUpUnit } from '../src/sim/turn.js';
+ import { createUnit, unitStatusEffects } from '../src/sim/unit.js';
+@@ -37,7 +37,7 @@ describe('Spirit Form', () => {
+     expect(lastFallen(state.units, shaman).class).toBe('knight');
+     expect(getAvailableSkills(state, shaman)[1].disabled).toBe(false);
+     state.units = state.units.filter((u) => u.hp > 0);
+-    expect(getAvailableSkills(state, shaman)[1].disabled).toBe(true);
++    expect(getAvailableSkills(state, shaman)[1]).toMatchObject({ disabled: true, missing: 'fallen' });
+   });
+ 
+   it('gives the stats and skills of that hero at his own level, HP by percentage, but not the MP', async () => {
+@@ -69,6 +69,18 @@ describe('Spirit Form', () => {
+     expect([state.getActiveUnit() === shaman, state.hasMoved, state.hasAttacked]).toEqual([true, false, false]);
+   });
+ 
++  it('keeps his place in the turn order, however quick the other shape is', async () => {
++    const { state, ctx, shaman, cast } = battle();
++    const order = () => buildInitiativeOrder(state);
++    const before = order();
++    Object.assign(state, { initiativeOrder: before, currentTurnIndex: before.indexOf(shaman.id) });
++    expect(before.at(-1)).toBe(shaman.id); // the slowest: last in this round
++    await cast();
++    expect(shaman.agi).toBeGreaterThan(state.getUnitById(4).agi);
++    endTurn(ctx);
++    expect([state.round, state.getActiveUnit().id, order()]).toEqual([2, 4, before]);
++  });
++
+   it('loses MP before HP in the other shape, and only there', async () => {
+     const { ctx, state, shaman, giveTurn, cast } = battle({ mp: 14 });
+     const mage = state.getUnitById(4);
+diff --git a/test/stages.test.js b/test/stages.test.js
+new file mode 100644
+index 0000000..c4274d1
+--- /dev/null
++++ b/test/stages.test.js
+@@ -0,0 +1,54 @@
++import { describe, it, expect } from 'vitest';
++import { AI_DIFFICULTY_OPTIONS } from '../src/data/ai-config.js';
++import { stageStars } from '../src/data/stage-stars.js';
++import { describeObjectives, getStageById, STAGES, stageTurns, stageUnits } from '../src/data/stages.js';
++import { addMapUnits } from '../src/sim/map-units.js';
++import { GameState } from '../src/sim/state.js';
++import { worldFromMap } from '../src/world/map-format.js';
++
++const LEVELS = AI_DIFFICULTY_OPTIONS.map((o) => o.value);
++const enemies = (stage, difficulty) => stageUnits(stage, difficulty).filter((u) => u.player === 2);
++
++describe('stages', () => {
++  it('bring at least as many enemies with every difficulty', () => {
++    for (const stage of STAGES) {
++      const counts = LEVELS.map((level) => enemies(stage, level).length);
++      expect(counts, stage.id).toEqual([...counts].sort((a, b) => a - b));
++      expect(stageUnits(stage, 'hard').length, stage.id).toBe(stage.map.units.length);
++    }
++  });
++
++  it('only place units where they can stand', () => {
++    for (const stage of STAGES) {
++      const state = new GameState({ seed: 1 });
++      state.world = worldFromMap(stage.map);
++      expect(addMapUnits(state, stage.map).length, stage.id).toBe(stage.map.units.length);
++    }
++  });
++
++  it('always have the units their goals are about', () => {
++    for (const stage of STAGES) {
++      const { win, lose } = stage.objectives, here = stageUnits(stage, 'easy').map((u) => u.tag);
++      for (const { tag, unitTag } of [...win, ...lose]) if (tag ?? unitTag) expect(here, stage.id).toContain(tag ?? unitTag);
++    }
++  });
++
++  it('last their rounds, however many take part', () => {
++    const stage = { rounds: 5, maxPlayerUnits: 3, map: { units: [{ player: 2 }, { player: 2, from: 'hard' }] } };
++    expect(LEVELS.map((level) => stageTurns(stage, level))).toEqual([20, 20, 25]);
++  });
++
++  it('have a speed star that can be earned', () => {
++    for (const stage of STAGES) {
++      const kills = stage.objectives.win.some((w) => w.type === 'survive');
++      expect(stage.swift, stage.id).toBeGreaterThan(0);
++      if (kills) expect(stage.swift, stage.id).toBeLessThanOrEqual(enemies(stage, 'easy').length);
++      expect(stageStars(stage).find((s) => s.id === 'swift').label).toContain(stage.swift);
++    }
++  });
++
++  it('call the people of the story by their names', () => {
++    expect(describeObjectives(getStageById('ashen-woods'), 'easy')).toEqual(['Defeat Gorrath the Berserker']);
++    expect(describeObjectives(getStageById('final-vigil'), 'easy')).toEqual(['Hold out for at least 6 rounds', 'Keep Tavin the Shaman alive']);
++  });
++});
+diff --git a/test/story.test.js b/test/story.test.js
+index f33a3ca..f7d1810 100644
+--- a/test/story.test.js
++++ b/test/story.test.js
+@@ -128,14 +128,14 @@ describe('evaluateStory', () => {
+ 
+   it('wins on survive after enough turns', () => {
+     const state = storyState(
+-      { win: [{ type: 'survive', turns: 5 }], lose: [] },
++      { win: [{ type: 'survive' }], lose: [] },
+       [
+         { player: 1, x: 1, y: 1 },
+         { player: 2, x: 4, y: 4 },
+       ],
+     );
+     expect(evaluateStory(state).outcome).toBe(null);
+-    state.turnCount = 5;
++    state.turnCount = state.settings.maxTurns;
+     expect(evaluateStory(state).outcome).toBe('win');
+   });
+ 
+@@ -225,6 +225,23 @@ describe('evaluateStory', () => {
+     });
+   });
+ 
++  it('sends the CPU after whoever is closest to the goal', () => {
++    const goal = { type: 'reach', tiles: [{ x: 7, y: 7 }] };
++    const aims = (win) => {
++      const state = storyState({ win: [win], lose: [] }, [
++        { player: 1, x: 1, y: 1, tag: 'envoy' },
++        { player: 1, x: 5, y: 5 },
++        { player: 2, x: 4, y: 4 },
++      ]);
++      const [far, near, guard] = state.units, { focus, position } = stageAims(state, guard);
++      return { far: focus(far), near: focus(near), back: position({ gx: 6, gy: 6 }) - position({ gx: 1, gy: 2 }) };
++    };
++    const any = aims(goal), escort = aims({ ...goal, unitTag: 'envoy' });
++    expect(any.near).toBeGreaterThan(any.far * 3);
++    expect(any.back).toBeGreaterThan(0);
++    expect(escort.far).toBeGreaterThan(escort.near); // only the envoy counts
++  });
++
+   it('requires all win objectives', () => {
+     const state = storyState(
+       {

@@ -1,6 +1,9 @@
 // Story stage catalog. Each stage references a map JSON and battle rules.
 
+import { AI_DIFFICULTY_OPTIONS } from './ai-config.js';
 import { CLASS_KEYS } from './classes.js';
+import { storyName } from './cutscenes.js';
+import { worldFromMap } from '../world/map-format.js';
 import riverWalk from './maps/river-walk.json';
 import marshLand from './maps/marsh-land.json';
 import ashenWoods from './maps/ashen-woods.json';
@@ -30,23 +33,39 @@ export function getStageById(id) {
   return STAGES.find((s) => s.id === id) || null;
 }
 
+/** The battlefield of a stage, dressed up as the place it is (see data/stage-looks.js). */
+export function stageWorld(stage) {
+  return { ...worldFromMap(stage.map), look: stage.id };
+}
+
 export function getStageIndex(id) {
   return STAGES.findIndex((s) => s.id === id);
 }
 
-/**
- * Human-readable objective lines for the level select.
- * @param {number} [units] units on the field, to word turn limits as rounds
- */
-export function describeObjectives(objectives, units = 0) {
+const rank = (difficulty) => AI_DIFFICULTY_OPTIONS.findIndex((o) => o.value === difficulty);
+
+/** The units a stage's map brings at a difficulty: those marked `from` stay away below it. */
+export function stageUnits({ map }, difficulty) {
+  return (map.units ?? []).filter((u) => rank(difficulty) >= rank(u.from ?? 'easy'));
+}
+
+/** Unit turns a stage lasts: its rounds, with everybody who starts taking a turn in each. */
+export function stageTurns(stage, difficulty) {
+  return stage.rounds * (stage.maxPlayerUnits + stageUnits(stage, difficulty).length);
+}
+
+/** Human-readable objective lines for the level select. */
+export function describeObjectives(stage, difficulty) {
+  const { objectives, rounds } = stage, units = stageUnits(stage, difficulty);
+  const named = (tag) => { const unit = units.find((u) => u.tag === tag); return unit ? storyName(unit) : tag; };
   const lines = [];
   for (const w of objectives?.win || []) {
     if (w.type === 'eliminate') lines.push('Defeat all enemies');
-    else if (w.type === 'boss') lines.push('Defeat the boss');
-    else if (w.type === 'survive') lines.push(units ? `Survive about ${Math.ceil(w.turns / units)} rounds` : 'Survive until time runs out');
+    else if (w.type === 'boss') lines.push(`Defeat ${named(w.tag || 'boss')}`);
+    else if (w.type === 'survive') lines.push(`Hold out for at least ${rounds} rounds`);
     else if (w.type === 'hold') lines.push('Hold the center when time runs out, or defeat all enemies');
     else if (w.type === 'reach') {
-      if (w.unitTag) lines.push(`Escort ${w.unitTag} to the objective`);
+      if (w.unitTag) lines.push(`Escort ${named(w.unitTag)} to the enemy base`);
       else if (w.target === 'enemyBase') lines.push('Reach the enemy base');
       else {
         const n = (w.tiles || []).length;
@@ -55,12 +74,14 @@ export function describeObjectives(objectives, units = 0) {
     }
   }
   for (const l of objectives?.lose || []) {
-    if (l.type === 'protect') lines.push(`Keep ${l.tag || 'VIP'} alive`);
+    if (l.type === 'protect') lines.push(`Keep ${named(l.tag)} alive`);
   }
   if (lines.length === 0) lines.push('Defeat all enemies');
   return lines;
 }
 
+// rounds: how long a stage lasts if nobody falls; it lasts longer when somebody does
+// swift:  what its speed star asks, in rounds to win in, or in enemies to defeat where the goal is to hold out
 export const STAGES = [
   {
     id: 'river-walk',
@@ -71,7 +92,8 @@ export const STAGES = [
     classPool: {
       allow: ['knight', 'mage', 'monk', 'hunter', 'lancer', 'assassin', 'ranger', 'paladin'],
     },
-    maxTurns: 90,
+    rounds: 11,
+    swift: 8,
     objectives: {
       win: [{ type: 'hold' }],
       lose: [],
@@ -84,9 +106,10 @@ export const STAGES = [
     map: marshLand,
     maxPlayerUnits: 3,
     classPool: {
-      allow: ['witch', 'shaman', 'necromancer', 'alchemist', 'ghoul', 'vampire', 'cannibal', 'berserker'],
+      allow: ['witch', 'shaman', 'necromancer', 'alchemist', 'ghoul', 'vampire', 'cannibal', 'berserker', 'druid', 'demon'],
     },
-    maxTurns: 80,
+    rounds: 11,
+    swift: 4,
     objectives: {
       win: [{ type: 'reach', target: 'enemyBase' }],
       lose: [],
@@ -99,9 +122,10 @@ export const STAGES = [
     map: ashenWoods,
     maxPlayerUnits: 5,
     classPool: {
-      allow: ['knight', 'monk', 'lancer', 'hunter', 'assassin', 'samurai', 'werewolf', 'ranger'],
+      allow: ['knight', 'monk', 'lancer', 'hunter', 'assassin', 'samurai', 'werewolf', 'ranger', 'bandit', 'treant'],
     },
-    maxTurns: 72,
+    rounds: 7,
+    swift: 5,
     objectives: {
       win: [{ type: 'boss', tag: 'boss' }],
       lose: [],
@@ -116,9 +140,10 @@ export const STAGES = [
     classPool: {
       allow: ['knight', 'paladin', 'monk', 'blacksmith', 'mage', 'ranger', 'hunter', 'amazon'],
     },
-    maxTurns: 60,
+    rounds: 5,
+    swift: 2,
     objectives: {
-      win: [{ type: 'survive', turns: 60 }],
+      win: [{ type: 'survive' }],
       lose: [],
     },
   },
@@ -131,7 +156,8 @@ export const STAGES = [
     classPool: {
       ban: ['barbarian', 'necromancer', 'vampire', 'cannibal', 'ghoul'],
     },
-    maxTurns: 60,
+    rounds: 6,
+    swift: 4,
     objectives: {
       win: [{ type: 'reach', target: 'enemyBase' }],
       lose: [],
@@ -144,9 +170,10 @@ export const STAGES = [
     map: envoysRoad,
     maxPlayerUnits: 3,
     classPool: {
-      allow: ['knight', 'paladin', 'monk', 'lancer', 'samurai', 'werewolf', 'berserker', 'amazon'],
+      allow: ['knight', 'paladin', 'monk', 'lancer', 'samurai', 'werewolf', 'berserker', 'amazon', 'gladiator'],
     },
-    maxTurns: 50,
+    rounds: 5,
+    swift: 3,
     objectives: {
       win: [{ type: 'reach', target: 'enemyBase', unitTag: 'envoy' }],
       lose: [{ type: 'protect', tag: 'envoy' }],
@@ -159,9 +186,10 @@ export const STAGES = [
     map: warlordsGate,
     maxPlayerUnits: 7,
     classPool: {
-      allow: ['knight', 'mage', 'monk', 'lancer', 'hunter', 'assassin', 'paladin', 'samurai', 'ranger', 'ninja'],
+      allow: ['knight', 'mage', 'monk', 'lancer', 'hunter', 'assassin', 'paladin', 'samurai', 'ranger', 'ninja', 'bandit', 'gladiator'],
     },
-    maxTurns: 105,
+    rounds: 7,
+    swift: 8,
     objectives: {
       win: [
         { type: 'boss', tag: 'boss' },
@@ -177,9 +205,10 @@ export const STAGES = [
     map: sunkenKeep,
     maxPlayerUnits: 4,
     classPool: {
-      allow: ['mage', 'witch', 'shaman', 'oracle', 'exorcist', 'alchemist', 'ranger', 'hunter', 'assassin', 'ninja'],
+      allow: ['mage', 'witch', 'shaman', 'oracle', 'exorcist', 'alchemist', 'ranger', 'hunter', 'assassin', 'ninja', 'druid', 'fallen'],
     },
-    maxTurns: 65,
+    rounds: 6,
+    swift: 4,
     objectives: {
       win: [{
         type: 'reach',
@@ -193,15 +222,16 @@ export const STAGES = [
   {
     id: 'final-vigil',
     name: 'Final Vigil',
-    description: 'The seer must complete her rite. Hold the redoubt until it is done and keep her alive.',
+    description: 'The seer must complete his rite. Hold the redoubt until it is done and keep him alive.',
     map: finalVigil,
     maxPlayerUnits: 4,
     classPool: {
       allow: ['knight', 'paladin', 'monk', 'blacksmith', 'berserker', 'barbarian', 'samurai', 'amazon', 'lancer'],
     },
-    maxTurns: 80,
+    rounds: 6,
+    swift: 4,
     objectives: {
-      win: [{ type: 'survive', turns: 80 }],
+      win: [{ type: 'survive' }],
       lose: [{ type: 'protect', tag: 'seer' }],
     },
   },
@@ -212,7 +242,8 @@ export const STAGES = [
     map: ironThrone,
     maxPlayerUnits: 8,
     classPool: {},
-    maxTurns: 182,
+    rounds: 11,
+    swift: 10,
     objectives: {
       win: [
         { type: 'eliminate' },

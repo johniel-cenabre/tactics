@@ -12,11 +12,13 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { enhance, HD } from './hd.mjs';
 import { Art, Painting } from './painting.mjs';
+import { banner, drape, ironThrone, tent } from './scenery.mjs';
 import { region, sheet } from './terrain-sources.mjs';
 import { curve, MAP_TILES, roadTo, STOPS } from '../../src/data/story-map.js';
 import { HERO_SPRITES } from '../../src/data/hero-sprites.js';
 import { PROPS } from '../../src/data/terrain-sprites.js';
-import { paintGround, patchNoise, TILE_PX, tileHash } from '../../src/render/terrain/ground-painter.js';
+import { paintGround, TILE_PX } from '../../src/render/terrain/ground-painter.js';
+import { patchNoise, tileHash } from '../../src/render/terrain/hash.js';
 import { TileType } from '../../src/world/tile-types.js';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'assets', 'sprites');
@@ -176,43 +178,6 @@ function tower(art, lay, x, base, w, h, { roof = null, flag = null, tint, slits 
   if (flag && !roof) banner(art, x + (w >> 1), top - 2, flag);
 }
 
-/** Pole with a pennant blowing to the right. */
-function banner(art, x, y, color, size = 14) {
-  art.rect(x - 1, y - size - 8, 2, size + 9, [92, 66, 44]);
-  for (let i = 0; i < size + 4; i++) {
-    const sag = Math.round(Math.sin(i / 3.2) * 1.6), h = Math.round(size * 0.72 * (1 - i / (size + 9)));
-    for (let j = 0; j < h; j++) art.dot(x + 1 + i, y - size - 7 + sag + j, color.map((c) => Math.min(255, c * (j < 2 ? 1.3 : 1.05 - (i % 7) * 0.05))));
-  }
-}
-
-/** Long cloth hanging down a wall. */
-function drape(art, x, y, w, h, color) {
-  for (let j = 0; j < h; j++) {
-    for (let i = 0; i < w; i++) {
-      if (j > h - 7 && Math.abs(i - (w - 1) / 2) < j - (h - 7)) continue; // swallowtail
-      art.dot(x + i, y + j, color.map((c) => Math.min(255, c * (1.12 - 0.35 * (i / w)) * (j < 3 ? 1.3 : 1))));
-    }
-  }
-}
-
-function tent(cloth, w = 62, h = 46) {
-  const art = new Art(w + 8, h + 16), cx = (w >> 1) + 4, top = 12;
-  for (let j = 0; j < h; j++) {
-    const span = Math.round((w / 2) * (0.1 + 0.9 * (j / (h - 1)) ** 0.85));
-    for (let i = -span; i < span; i++) {
-      const u = (i + span) / (2 * span), stripe = Math.floor((i / span) * 4 + 8) % 2;
-      const k = (1.16 - 0.55 * u) * (stripe ? 0.86 : 1);
-      art.dot(cx + i, top + j, cloth.map((c) => Math.min(255, c * k)));
-    }
-    const door = Math.round(Math.max(0, j - h * 0.35) * 0.24);
-    art.rect(cx - door, top + j, door * 2, 1, [42, 30, 40]);
-  }
-  art.rect(cx - 1, 2, 2, 12, [92, 66, 44]);
-  drape(art, cx + 1, 3, 12, 7, [200, 60, 60]);
-  art.outline();
-  return art;
-}
-
 // --- landmarks: [image, x, y (tiles, bottom center), stamp options] ----------------
 
 async function buildKit() {
@@ -346,17 +311,7 @@ async function buildLandmarks(kit) {
     for (let i = 0; i < 7; i++) for (const s of [-1, 1]) a.rect(220 + s * (60 + i * 22) - 2, base - 36, 4, 8, [255, 176, 72, tileHash(i, s + 3) > 0.45 ? 255 : 0]); // lit windows
     a.outline([8, 6, 18]);
     add(finish(a), 37, 5.6, { shadow: 6, scale: 0.7 });
-    const seat = new Art(60, 84);
-    for (const [i, w] of [[0, 56], [1, 46]]) lay(seat, 30 - w / 2, 74 - i * 9, w, 10, (u, v) => 1.7 - v * 0.9, tint);
-    seat.rect(23, 64, 14, 20, [150, 26, 40]); // carpet down the steps
-    seat.put(kit.throne, [64, 0, 32, 64], 14, 4);
-    for (let i = 14; i < 46; i++) { // the wood becomes iron, the cushion stays red
-      for (let j = 4; j < 68; j++) {
-        const d = (j * seat.width + i) * 4, [r, g, blue] = seat.data.subarray(d, d + 3);
-        if (r < 128) [0.92, 1, 1.22].forEach((k, c) => { seat.data[d + c] = Math.min(255, (12 + (r + g + blue) * 0.95) * k); });
-      }
-    }
-    seat.outline([8, 6, 18]);
+    const seat = ironThrone(kit.throne, lay, tint);
     add(finish(seat), 40.9, 8.1, { shadow: 0.6, glow: [120, 130, 200], glowUp: 1.6 });
     for (const x of [35.5, 38.5]) add(finish(piece(kit.fire, [64, 28, 32, 36])), x, 6.1, { glow: [255, 110, 60], scale: 0.9 });
     for (const [x, y] of [[33.4, 6.9], [42.6, 6.6]]) add(finish(piece(kit.bones, [0, 30, 60, 34], [0.86, 0.8, 0.84])), x, y, { scale: 0.7 });

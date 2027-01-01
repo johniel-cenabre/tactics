@@ -860,7 +860,7 @@
   "units": [
     {
       "player": 2,
-      "class": "paladin",
+      "class": "exorcist",
       "level": 1,
       "x": 11,
       "y": 8,
@@ -889,7 +889,8 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 2,
@@ -911,11 +912,12 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 2,
-      "class": "mage",
+      "class": "fallen",
       "level": 1,
       "x": 11,
       "y": 3,
@@ -929,17 +931,6 @@
       "class": "assassin",
       "level": 1,
       "x": 6,
-      "y": 12,
-      "facing": {
-        "dx": 0,
-        "dy": 1
-      }
-    },
-    {
-      "player": 2,
-      "class": "assassin",
-      "level": 1,
-      "x": 16,
       "y": 12,
       "facing": {
         "dx": 0,

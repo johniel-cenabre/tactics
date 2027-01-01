@@ -843,11 +843,12 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 2,
-      "class": "ranger",
+      "class": "demon",
       "level": 1,
       "x": 10,
       "y": 2,
@@ -876,7 +877,8 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 1,

@@ -194,6 +194,7 @@ export class EditorController {
           facing: u.facing || defaultFacing(u.player),
         };
         if (u.tag) entry.tag = u.tag;
+        if (u.from) entry.from = u.from;
         return entry;
       }),
     };

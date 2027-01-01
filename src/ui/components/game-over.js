@@ -3,6 +3,7 @@ import { SignalWatcher, uiState } from '../../core/store.js';
 import { stageStars } from '../../data/stage-stars.js';
 import { getStageById } from '../../data/stages.js';
 import { actions } from '../actions.js';
+import { inCutscene } from '../cutscene.js';
 import { classPortrait } from './class-portrait.js';
 import { starGoals, starRow } from './star-row.js';
 import { crest } from './status.js';
@@ -65,7 +66,7 @@ class GameOver extends SignalWatcher(LitElement) {
 
   render() {
     const go = uiState.value.gameOver;
-    if (!go) return html``;
+    if (!go || inCutscene(uiState.value)) return html``;
     const stage = go.stars && getStageById(go.stars.stageId);
     const goals = stage && stageStars(stage);
     return html`

@@ -950,7 +950,7 @@
     },
     {
       "player": 2,
-      "class": "lancer",
+      "class": "gladiator",
       "level": 1,
       "x": 12,
       "y": 6,
@@ -979,7 +979,8 @@
       "facing": {
         "dx": 0,
         "dy": 1
-      }
+      },
+      "from": "hard"
     },
     {
       "player": 2,
@@ -994,7 +995,7 @@
     },
     {
       "player": 2,
-      "class": "samurai",
+      "class": "knight",
       "level": 1,
       "x": 14,
       "y": 2,

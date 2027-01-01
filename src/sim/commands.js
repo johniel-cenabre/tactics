@@ -21,6 +21,7 @@ import { MAX_MISSED_TURNS } from '../config.js';
 import { facingToward, moveTiles } from './unit.js';
 import { computeStrikes, applyDamage } from './combat.js';
 import { getAvailableSkills, getSkillTargetTiles, applySkillEffect } from './skills.js';
+import { updateLinks } from './temp-effects.js';
 import { endTurn as simEndTurn, checkGameOver, forfeit } from './turn.js';
 import { buildInitiativeOrder, reanimateDeadUnit, handleUnitDeath } from './summon.js';
 import { tryCollectPowerup, spawnPowerup } from './powerups.js';
@@ -88,6 +89,7 @@ export class GameController {
 
   async _resolveDeathsAndCheckGameOver() {
     await this._awaitDeathAnims();
+    for (const unit of updateLinks(this.state.units)) this.events.emit('unitStatsChanged', { unit });
     checkGameOver(this.ctx);
   }
 

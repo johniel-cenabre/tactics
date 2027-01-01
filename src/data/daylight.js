@@ -2,6 +2,7 @@
 // halfway on, and a red sunset once time is running out. Pure data and rules, no drawing.
 
 export const TIMES = ['day', 'afternoon', 'sunset'];
+const LATER = 0.5; // how far a stage's own sky follows the usual afternoon and sunset
 const SUNSET_ROUNDS = 3;
 
 /**
@@ -35,3 +36,20 @@ export const DAYLIGHT = {
     land: [1.1, 0.88, 0.8], units: [1.03, 0.96, 0.92],
   },
 };
+
+const mix = (a, b, t) => [16, 8, 0].reduce((hex, shift) => hex | (Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t) << shift), 0);
+
+/**
+ * The light of a map through the day: the usual one, or that of a story stage.
+ * @param {{ light?: object, times?: Record<string, object> }} [look] see data/stage-looks.js
+ */
+export function lightsOf({ light, times } = {}) {
+  if (times || !light) return times ?? DAYLIGHT;
+  return Object.fromEntries(TIMES.map((time) => {
+    const usual = DAYLIGHT[time];
+    return [time, time === 'day' ? light : {
+      sky: light.sky.map((hex, i) => mix(hex, usual.sky[i], LATER)), haze: mix(light.haze, usual.haze, LATER),
+      land: light.land.map((v, i) => v * usual.land[i]), units: light.units.map((v, i) => v * usual.units[i]),
+    }];
+  }));
+}

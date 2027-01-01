@@ -1,11 +1,12 @@
 // Local story-mode progress: the highest unlocked stage (0-based), the stars earned
-// on each stage and the chosen CPU strength.
+// on each stage, the cutscenes already shown and the chosen CPU strength.
 
 import { AI_DIFFICULTY, DEFAULT_STORY_DIFFICULTY } from './ai-config.js';
 
 const STORAGE_KEY = 'tactics.story.unlocked';
 const DIFFICULTY_KEY = 'tactics.story.difficulty';
 const STARS_KEY = 'tactics.story.stars';
+const SCENES_KEY = 'tactics.story.scenes';
 
 /** @returns {Record<string, string[]>} star ids earned so far, by stage id */
 export function getStars() {
@@ -22,6 +23,25 @@ export function addStars(stageId, earned) {
   all[stageId] = [...new Set([...(all[stageId] || []), ...earned])];
   try {
     localStorage.setItem(STARS_KEY, JSON.stringify(all));
+  } catch {
+    /* ignore quota / private mode */
+  }
+  return all;
+}
+
+/** @returns {string[]} cutscenes the player has seen, as `<stage id>/before` or `<stage id>/after` */
+export function getSeenScenes() {
+  try {
+    return JSON.parse(localStorage.getItem(SCENES_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+export function markSceneSeen(id) {
+  const all = [...new Set([...getSeenScenes(), id])];
+  try {
+    localStorage.setItem(SCENES_KEY, JSON.stringify(all));
   } catch {
     /* ignore quota / private mode */
   }

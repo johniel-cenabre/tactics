@@ -6,8 +6,8 @@ import { applyDamage, basicDamage } from '../src/sim/combat.js';
 import { getAvailableSkills, getSkillTargetTiles } from '../src/sim/skills.js';
 import { GameState } from '../src/sim/state.js';
 import { reanimateDeadUnit } from '../src/sim/summon.js';
-import { guardOf, lookOf } from '../src/sim/temp-effects.js';
-import { createUnit, getEffectiveStat } from '../src/sim/unit.js';
+import { effectTotal, guardOf, lookOf } from '../src/sim/temp-effects.js';
+import { createUnit, getEffectiveStat, unitStatusEffects } from '../src/sim/unit.js';
 import { bestChance, listStrikes } from '../src/ai/strikes.js';
 import { forecastSkill } from '../src/ai/forecast.js';
 import { mayPayHp } from '../src/ai/hp-rules.js';
@@ -36,14 +36,14 @@ function battle(...units) {
 }
 
 describe('Gladiator', () => {
-  it('trades half her VIT for STR until the end of her next turn', async () => {
+  it('adds half her VIT to her STR and costs 70% of it, until the end of her next turn', async () => {
     const { all: [glad], cast, end } = battle([1, 'gladiator', 1, 1], [2, 'mage', 9, 9]);
-    const { str, vit } = glad, half = Math.floor(vit / 2);
+    const { str, vit } = glad, charged = [Math.floor(vit * 0.5), -Math.floor(vit * 0.7)];
     await cast('Charge');
     const now = () => [getEffectiveStat(glad, 'str') - str, getEffectiveStat(glad, 'vit') - vit];
-    expect(now()).toEqual([half, -half]);
+    expect(now()).toEqual(charged);
     await end(); await end();
-    expect(now()).toEqual([half, -half]); // her next turn
+    expect(now()).toEqual(charged); // her next turn
     await end();
     expect(now()).toEqual([0, 0]);
   });
@@ -92,19 +92,55 @@ describe('Druid', () => {
     await end();
   });
 
-  it('shows as a bear for three turns, healing himself and half as much whoever is linked', async () => {
+  it('gains 1 STR for every ally he is linked to, while the link lasts', async () => {
+    const { state, all: [druid, mage, monk, foe], cast, end, hit } = battle([1, 'druid', 1, 1], [1, 'mage', 2, 2], [1, 'monk', 1, 3], [2, 'knight', 1, 4]);
+    druid.mp = 30;
+    const { str } = druid, gained = () => getEffectiveStat(druid, 'str') - str;
+    const link = async (ally) => { await cast('Link', ally); state.hasAttacked = false; };
+    await link(mage);
+    await link(mage); // renewed, not added
+    expect(gained()).toBe(1);
+    await link(monk);
+    expect([gained(), unitStatusEffects(druid).buffs]).toEqual([2, [{ name: 'Links', detail: '+2 STR' }]]);
+    await cast('Bear Form');
+    expect(gained()).toBe(4); // twice as much as a bear
+    druid.tempBuffs = druid.tempBuffs.filter((e) => !e.look);
+    while (state.getActiveUnit() !== foe) await end();
+    monk.hp = 1;
+    hit(foe, monk, 5);
+    await end();
+    expect([monk.hp, gained()]).toEqual([0, 1]);
+    for (let turns = 0; turns < 5;) { if (state.getActiveUnit() === mage) turns++; await end(); }
+    expect([gained(), druid.tempBuffs]).toEqual([0, []]);
+  });
+
+  it('shows as a bear for three turns, stronger and healing himself, and half as much whoever is linked', async () => {
     const { state, all: [druid, mage, foe], cast, end } = battle([1, 'druid', 1, 1], [1, 'mage', 2, 2], [2, 'knight', 9, 9]);
     await cast('Link', mage);
     state.hasAttacked = false;
+    const str = [druid, mage].map((u) => getEffectiveStat(u, 'str'));
     await cast('Bear Form');
+    expect([druid, mage].map((u) => getEffectiveStat(u, 'str'))).toEqual([str[0] + 1, str[1]]); // 2 for the link instead of 1
     druid.hp = mage.hp = 1;
     const regen = druid.tempBuffs.find((e) => e.look).heal, half = mage.tempBuffs.find((e) => e.heal).heal;
     expect(half).toBe(Math.max(1, Math.floor(regen / 2)));
     const seen = [];
     for (let i = 0; i < 5; i++) { seen.push(lookOf(druid)); await end(); await end(); await end(); }
     expect(seen).toEqual(['bear', 'bear', 'bear', 'bear', 'druid']);
+    expect(getEffectiveStat(druid, 'str')).toBe(druid.str); // the link ran out, too
     expect([druid.hp, mage.hp]).toEqual([1 + 3 * regen, 1 + 3 * half]);
     expect(foe.hp).toBe(foe.maxHp);
+  });
+
+  it('heals more as a bear for every ally he is linked to', async () => {
+    const heals = async (links) => {
+      const { state, all: [druid, ...others], cast } = battle([1, 'druid', 1, 1], [1, 'mage', 2, 2], [1, 'monk', 1, 3], [2, 'knight', 9, 9]);
+      druid.mp = 30;
+      for (const ally of others.slice(0, links)) { await cast('Link', ally); state.hasAttacked = false; }
+      await cast('Bear Form');
+      return [druid, ...others].map((u) => effectTotal(u.tempBuffs, 'heal'));
+    };
+    expect([await heals(0), await heals(1), await heals(2)]).toEqual([[2, 0, 0, 0], [4, 2, 0, 0], [6, 3, 3, 0]]);
   });
 });
 
@@ -188,25 +224,25 @@ describe('Fallen', () => {
 });
 
 describe('Treant', () => {
-  it('shares a quarter of his VIT with allies within four tiles for two of their turns', async () => {
-    const { state, all: [treant, near, far, foe], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 8], [1, 'ghoul', 5, 10], [2, 'knight', 6, 5]);
-    const units = [treant, near, far, foe], before = units.map((u) => getEffectiveStat(u, 'vit'));
-    const gained = () => units.map((u, i) => getEffectiveStat(u, 'vit') - before[i]);
-    const quarter = Math.floor(treant.vit / 4);
-    await cast('Bark Skin');
-    expect(gained()).toEqual([quarter, quarter, 0, 0]);
-    const untilHer = async () => { do await end(); while (state.getActiveUnit() !== near); };
-    await untilHer();
-    await untilHer();
-    expect(gained()).toEqual([quarter, quarter, 0, 0]); // her second turn
+  it('slows every enemy within four tiles by 2 AGI for three of their turns', async () => {
+    const { state, all, cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 5], [2, 'knight', 6, 8], [2, 'ghoul', 5, 10]);
+    const near = all[2], before = all.map((u) => getEffectiveStat(u, 'agi'));
+    const lost = () => all.map((u, i) => before[i] - getEffectiveStat(u, 'agi'));
+    await cast('Entangle');
+    expect(lost()).toEqual([0, 0, 2, 0]);
+    const untilHis = async () => { do await end(); while (state.getActiveUnit() !== near); };
+    await untilHis();
+    await untilHis();
+    await untilHis();
+    expect(lost()).toEqual([0, 0, 2, 0]); // his third turn
     await end();
-    expect(gained()).toEqual([quarter, 0, 0, 0]);
+    expect(lost()).toEqual([0, 0, 0, 0]);
   });
 
   it('loses exactly one turn for it', async () => {
     const { state, all: [treant], cast, end } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 6], [2, 'knight', 9, 9]);
     const turns = [];
-    await cast('Bark Skin');
+    await cast('Entangle');
     for (let i = 0; i < 7; i++) { await end(); turns.push(state.getActiveUnit().class); }
     expect(turns).toEqual(['mage', 'knight', 'knight', 'mage', 'knight', 'mage', 'treant']); // the quickest first from round 2
     expect([treant.tempDebuffs, state.round, state.turnCount]).toEqual([[], 3, 8]);
@@ -215,7 +251,7 @@ describe('Treant', () => {
   it('loses only one turn when somebody else made him do it', async () => {
     const { state, all: [, treant], cast, end } = battle([1, 'demon', 5, 5], [1, 'treant', 6, 6], [2, 'knight', 9, 9]);
     await cast('Possess', treant);
-    await cast('Bark Skin');
+    await cast('Entangle');
     await end(); await end();
     expect(state.getActiveUnit().class).toBe('knight');
     expect(treant.tempDebuffs).toEqual([]);
@@ -234,16 +270,17 @@ describe('Treant', () => {
     expect(expected.damage).toBeGreaterThan(basicDamage(treant, ninja));
   });
 
-  it('is told what Bark Skin reaches and costs him', () => {
+  it('is told what Entangle reaches and costs him', () => {
     const { state, all: [treant], skill } = battle([1, 'treant', 5, 5], [1, 'mage', 6, 6], [2, 'knight', 6, 5]);
-    const labels = describeAction(state, treant, treant, skill(treant, 'Bark Skin')).notes.map((n) => n.label);
-    expect(labels).toEqual(['Reaches Mage', 'You lose your next turn']);
+    const labels = describeAction(state, treant, treant, skill(treant, 'Entangle')).notes.map((n) => n.label);
+    expect(labels).toEqual(['Reaches Knight', 'You lose your next turn']);
   });
 
-  it('is only worth a turn to the CPU when it covers two allies about to fight', () => {
-    const allies = [[1, 'mage', 5, 4], [1, 'monk', 6, 5]];
-    const may = (...units) => { const { state, all: [treant], skill } = battle([1, 'treant', 5, 5], ...units); return mayUseStatus(state, treant, treant, skill(treant, 'Bark Skin')); };
-    expect(may(...allies, [2, 'ghoul', 8, 5])).toBe(true);
-    expect(may(...allies.slice(1), [2, 'ghoul', 8, 5])).toBe(false);
+  it('is only worth a turn to the CPU when it catches three enemies that are not caught yet', () => {
+    const { state, all: [treant, knight], skill } = battle([1, 'treant', 5, 5], [2, 'knight', 6, 5], [2, 'mage', 5, 7], [2, 'monk', 3, 5]);
+    const may = () => mayUseStatus(state, treant, treant, skill(treant, 'Entangle'));
+    expect(may()).toBe(true);
+    knight.tempDebuffs = [{ effectKey: 'entangle', duration: 2, agi: 2 }];
+    expect(may()).toBe(false);
   });
 });

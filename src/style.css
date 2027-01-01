@@ -2886,6 +2886,9 @@ turn-timer {
   font-size: 0.9375rem;
   font-weight: 600;
 }
+.stage-details .link-btn {
+  align-self: start;
+}
 .stage-goals {
   padding-left: 1.1em;
   font-weight: 600;
@@ -2950,10 +2953,198 @@ turn-timer {
 }
 @media (max-width: 680px) {
   .story-body {
+    flex: none;
     grid-template-columns: 1fr;
   }
   .stage-details {
     max-height: none;
+  }
+}
+
+/* src/styles/cutscene.css */
+#cutscene {
+  --bar: clamp(18px, 7vh, 64px);
+  position: fixed;
+  inset: 0;
+  z-index: 105;
+  overflow: hidden;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#cutscene::before,
+#cutscene::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bar);
+  background: var(--ink);
+  transition: translate 0.4s var(--settle);
+}
+#cutscene::after {
+  inset: auto 0 0;
+}
+#cutscene.leaving {
+  pointer-events: none;
+}
+#cutscene.leaving::before {
+  translate: 0 -100%;
+}
+#cutscene.leaving::after {
+  translate: 0 100%;
+}
+.curtain {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease-in-out;
+}
+.curtain.down {
+  opacity: 1;
+}
+.cutscene-skip {
+  position: absolute;
+  z-index: 1;
+  top: max(calc(var(--bar) + 12px), var(--safe-t));
+  right: max(16px, var(--safe-r));
+  background: rgb(13 16 34 / 0.72);
+}
+.title-card {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+  background:
+    radial-gradient(
+      closest-side,
+      rgb(13 16 34 / 0.72),
+      transparent);
+  animation: title-card 0.9s var(--settle) both;
+}
+.title-card p {
+  font-size: clamp(1.125rem, 2.4vw, 1.5rem);
+  color: var(--parchment);
+  text-shadow: 0 2px 0 var(--ink);
+}
+.title-card .title {
+  font-size: clamp(3rem, 9vw, 6rem);
+  text-shadow: 0 4px 0 var(--ink);
+}
+@keyframes title-card {
+  from {
+    opacity: 0;
+    scale: 1.08;
+  }
+}
+.dialogue {
+  position: absolute;
+  left: 50%;
+  bottom: max(calc(var(--bar) + 10px), var(--safe-b));
+  display: flex;
+  align-items: stretch;
+  width: min(820px, calc(100vw - 32px - var(--safe-l) - var(--safe-r)));
+  height: 188px;
+  translate: -50% 0;
+  animation: dialogue 0.24s var(--settle) both;
+}
+@keyframes dialogue {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.dialogue .speaker {
+  width: auto;
+  height: 100%;
+  border-radius: 4px 0 0 4px;
+}
+.dialogue.player-2 {
+  flex-direction: row-reverse;
+}
+.dialogue.player-2 .speaker {
+  border-radius: 0 4px 4px 0;
+}
+.dialogue-words {
+  flex: 1;
+  min-width: 0;
+  padding: 18px 44px 16px 24px;
+  font-size: 1.3125rem;
+  line-height: 1.45;
+}
+.dialogue-words .title {
+  margin-bottom: 6px;
+  font-size: 1.625rem;
+}
+.dialogue.player-2 .title {
+  color: #ffb4ab;
+}
+.dialogue .unsaid {
+  visibility: hidden;
+}
+.dialogue.told {
+  height: auto;
+  min-height: 112px;
+  align-items: center;
+  text-align: center;
+}
+.dialogue.told .dialogue-words {
+  padding: 22px 48px;
+  font-style: italic;
+  text-wrap: balance;
+}
+.dialogue-next {
+  position: absolute;
+  right: 18px;
+  bottom: 16px;
+  border: 8px solid transparent;
+  border-top: 11px solid var(--gold-light);
+  border-bottom: 0;
+  opacity: 0;
+}
+.dialogue.player-2 .dialogue-next {
+  right: 159px;
+}
+.dialogue-next.on {
+  opacity: 1;
+  animation: dialogue-next 0.9s ease-in-out infinite alternate;
+}
+@keyframes dialogue-next {
+  to {
+    translate: 0 5px;
+  }
+}
+@media (max-height: 520px) {
+  .dialogue {
+    height: 118px;
+  }
+  .dialogue-words {
+    padding: 9px 34px 8px 14px;
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .dialogue-words .title {
+    margin-bottom: 2px;
+    font-size: 1.1875rem;
+  }
+  .dialogue.told {
+    min-height: 72px;
+  }
+  .dialogue.told .dialogue-words {
+    padding: 12px 36px;
+  }
+  .dialogue-next {
+    right: 12px;
+    bottom: 10px;
+  }
+  .dialogue.player-2 .dialogue-next {
+    right: 100px;
   }
 }
 

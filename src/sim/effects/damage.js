@@ -173,7 +173,7 @@ export const damageEffects = {
   crushingBough(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.6 + getEff(u, 'vit') * 0.3 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.floor(getEff(u, 'str') * 0.6 + getEff(u, 'vit') * 0.3 + getEff(u, 'dex') * 0.2 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d, { spell: true });
   },
 };

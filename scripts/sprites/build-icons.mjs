@@ -2,7 +2,8 @@
 //
 //   npm run sprites
 //
-// Output: assets/icons/icon-32.png (older browsers) and home-screen.png (phones).
+// Output: assets/icons/icon-32.webp (older browsers) and home-screen.png, which stays a PNG
+// because iPhones take no other format for it.
 
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,6 @@ const BACKDROP = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${H
 
 const render = (size) => sharp(join(ICONS, 'icon.svg'), { density: (72 * size * 2) / 64 }).resize(size, size).png().toBuffer();
 
-await sharp(await render(32)).png({ compressionLevel: 9 }).toFile(join(ICONS, 'icon-32.png'));
+await sharp(await render(32)).webp({ lossless: true }).toFile(join(ICONS, 'icon-32.webp'));
 await sharp(BACKDROP).composite([{ input: await render(148) }]).png({ compressionLevel: 9, palette: true, quality: 92 }).toFile(join(ICONS, 'home-screen.png'));
 console.log('icons');

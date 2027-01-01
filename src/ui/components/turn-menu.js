@@ -69,10 +69,15 @@ class TurnMenu extends SignalWatcher(LitElement) {
   }
 
   _skillNote(sk) {
-    if (sk.locked) return `Unlocks at level ${sk.level}`;
-    if (sk.forPossessed) return 'For an ally under Possess';
     const cost = describeCost(sk) + (sk.paidBy ? ` from ${sk.paidBy}` : '');
-    return sk.disabled ? `Needs ${cost}` : cost;
+    switch (sk.missing) {
+      case 'level': return `Unlocks at level ${sk.level}`;
+      case 'possession': return 'For an ally under Possess';
+      case 'possessing': return 'You already control an ally';
+      case 'fallen': return 'Nobody has fallen yet';
+      case 'cost': return `Needs ${cost}`;
+      default: return cost;
+    }
   }
 
   _skillList(skills) {

@@ -25,19 +25,23 @@ function skillsOf(state, unit) {
   return [...ownSkills(unit), ...lent];
 }
 
-/** Skills for a unit with disabled flags computed. */
+/** What keeps a unit from using a skill right now, or null. */
+function obstacle(state, unit, s) {
+  const payer = s.lender ?? unit;
+  if (payer.level < (s.level || 1)) return 'level';
+  if (s.possessed && !s.lender) return 'possession';
+  if (s.effectKey === 'possess' && state.possession) return 'possessing';
+  if (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) return 'fallen';
+  if (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)) return 'fallen';
+  return payer.mp < (s.cost ?? 0) ? 'cost' : null;
+}
+
+/** Skills for a unit, each with what stands in its way, if anything. */
 export function getAvailableSkills(state, unit) {
-  return skillsOf(state, unit).map((s) => ({
-    ...s,
-    disabled:
-      s.disabled === true ||
-      (s.lender ?? unit).level < (s.level || 1) ||
-      (s.cost != null && (s.lender ?? unit).mp < s.cost) ||
-      (s.possessed && !s.lender) ||
-      (s.effectKey === 'possess' && !!state.possession) ||
-      (s.effectKey === 'reanimate' && state.deadCorpseCount <= 0) ||
-      (s.effectKey === 'spiritForm' && !lastFallen(state.units, unit)),
-  }));
+  return skillsOf(state, unit).map((s) => {
+    const missing = obstacle(state, unit, s);
+    return { ...s, missing, disabled: !!missing };
+  });
 }
 
 /** Valid target tiles (with the target unit) for a skill. */
@@ -95,6 +99,7 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
   const displayName = getSkillEffectDisplayTitle(effectKey);
   ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: displayName, kind: 'skill-name' });
 
+  const changed = new Set([unit, target].filter(Boolean));
   const effectCtx = {
     u: unit,
     t: target,
@@ -114,8 +119,14 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
         preHit: opts.preHit,
         selfCost: opts.selfCost,
       }),
-    buff: (target, stats, duration) => addBuff(target, { ...stats, effectKey, duration }),
-    debuff: (target, stats, duration) => addDebuff(target, { ...stats, effectKey, duration }),
+    buff: (on, stats, duration) => {
+      addBuff(on, { ...stats, effectKey, duration });
+      changed.add(on);
+    },
+    debuff: (on, stats, duration) => {
+      addDebuff(on, { ...stats, effectKey, duration });
+      changed.add(on);
+    },
     statText: (gx, gy, text, isBuff) =>
       ctx.emit('floatingText', { gx, gy, text, kind: isBuff ? 'buff' : 'debuff' }),
     knockback: (u, t, tiles) => applyKnockback(ctx, u, t, tiles),
@@ -133,7 +144,6 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
 
   if (handler) handler(effectCtx);
 
-  ctx.emit('unitStatsChanged', { unit });
-  if (target) ctx.emit('unitStatsChanged', { unit: target });
+  for (const on of changed) ctx.emit('unitStatsChanged', { unit: on });
   ctx.emit('skillResolved', { unit, target, skill });
 }

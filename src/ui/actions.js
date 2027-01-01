@@ -17,6 +17,11 @@ export const actions = {
   retryStage: () => {},
   /** Advance to the next unlocked story stage. */
   nextStage: () => {},
+  /** Watch a stage's cutscenes without playing it. */
+  watchScenes: (_stageId) => {},
+  /** Cutscene: the line has been read. */
+  nextLine: () => {},
+  skipCutscene: () => {},
   /** Draft: choose a class. */
   draftPick: (_classKey) => {},
   /** Turn menu: enter attack targeting. */

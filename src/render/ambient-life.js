@@ -1,7 +1,8 @@
 // What drifts about on a battlefield: leaves and petals on the wind, a few butterflies,
-// and now and then the shadows of birds passing overhead. All of it is one instanced
-// draw call that moves on the GPU. It fills a field around the middle of the screen and
-// wraps at its edges, so a handful of sprites is enough for any map.
+// and now and then the shadows of birds passing overhead. Story stages have their own
+// (see data/stage-looks.js): ash and embers, fireflies, mist, rain. All of it is one
+// instanced draw call that moves on the GPU. It fills a field around the middle of the
+// screen and wraps at its edges, so a handful of sprites is enough for any map.
 
 import * as THREE from 'three';
 import { BASE_HEIGHT, TILE_SIZE } from '../config.js';
@@ -10,13 +11,13 @@ import { createSpriteQuad } from './sprites/quad.js';
 import { sharedUniforms } from './sprites/shared-uniforms.js';
 import { WEATHER } from './terrain/weather.js';
 
-const LEAF = 0, PETAL = 1, BUTTERFLY = 2, BIRD = 3;
-/** How many there are, and the colors they come in. */
+const KINDS = ['leaf', 'petal', 'butterfly', 'bird', 'ash', 'ember', 'firefly', 'mist', 'rain']; // numbered as in the shaders
+/** An ordinary battlefield: what there is, how many of each, and the colors they come in. */
 const LIFE = [
-  { kind: LEAF, count: 22, colors: [0xd8d24e, 0xb4d44c, 0xf0b83c, 0xe88a34] },
-  { kind: PETAL, count: 12, colors: [0xffd3e0, 0xfff3f6, 0xf7a8c4] },
-  { kind: BUTTERFLY, count: 5, colors: [0xffffff, 0xffd84f, 0x8fc4ff] },
-  { kind: BIRD, count: 5, colors: [0x0a1028] },
+  ['leaf', 22, [0xd8d24e, 0xb4d44c, 0xf0b83c, 0xe88a34]],
+  ['petal', 12, [0xffd3e0, 0xfff3f6, 0xf7a8c4]],
+  ['butterfly', 5, [0xffffff, 0xffd84f, 0x8fc4ff]],
+  ['bird', 5, [0x0a1028]],
 ];
 const FIELD = 20;        // edge of the square they live in, in world units
 const GROUND = BASE_HEIGHT + 0.36; // just above the highest tiles
@@ -58,7 +59,7 @@ const VERTEX = /* glsl */ `
       roll = 0.45 * sin(t * 1.9);
       alpha = 1.0;
       size *= 11.0;
-    } else {
+    } else if (kind < 3.5) {
       // Birds cross the field together in a loose wedge, then stay away for a while.
       float pass = uTime / 34.0 + 0.6, turn = floor(pass), age = (pass - turn) * 34.0 / 9.0;
       float heading = hash(turn) * 6.283, side = aSeed.x - 0.5;
@@ -68,16 +69,52 @@ const VERTEX = /* glsl */ `
       beat = 0.45 + 0.55 * sin(uTime * 9.0 + phase);
       q = ahead * q.y + across * q.x;
       size *= 38.0;
+    } else if (kind < 4.5) {
+      // Flakes of ash sink slowly, weaving.
+      float life = uTime * (0.07 + 0.03 * aSeed.y) + aSeed.z * 7.0, turn = floor(life), age = life - turn, seed = aSeed.x * 91.0 + turn;
+      at = wrap(vec2(hash(seed), hash(seed + 0.37)) * ${FIELD.toFixed(1)} + WIND * age * 4.0 + 0.3 * vec2(sin(age * 19.0 + phase), cos(age * 15.0 + phase)));
+      up = mix(2.3, 0.04, age);
+      roll = phase + age * 9.0;
+      alpha = smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(0.86, 1.0, age)) * 0.85;
+      size *= 3.0 + 3.0 * aSeed.y;
+    } else if (kind < 5.5) {
+      // Sparks rise and burn out.
+      float life = uTime * (0.2 + 0.16 * aSeed.y) + aSeed.z * 7.0, turn = floor(life), age = life - turn, seed = aSeed.x * 91.0 + turn;
+      at = wrap(vec2(hash(seed), hash(seed + 0.37)) * ${FIELD.toFixed(1)} + WIND * age * 2.2 + 0.22 * vec2(sin(age * 13.0 + phase), cos(age * 17.0 + phase)));
+      up = 0.05 + 2.4 * age;
+      alpha = smoothstep(0.0, 0.08, age) * (1.0 - age) * (0.65 + 0.35 * sin(uTime * 17.0 + phase));
+      size *= 9.0;
+    } else if (kind < 6.5) {
+      // Little lights that wander, and glow in their own time.
+      float t = uTime + aSeed.z * 50.0;
+      at = wrap(aSeed.xy * ${FIELD.toFixed(1)} + 1.6 * vec2(sin(t * 0.21), cos(t * 0.17)) + 0.4 * vec2(sin(t * 0.9), cos(t * 0.7)));
+      up = 0.55 + 0.35 * sin(t * 0.6 + phase);
+      alpha = smoothstep(-0.2, 0.9, sin(t * 1.1 + phase));
+      size *= 15.0;
+    } else if (kind < 7.5) {
+      // Banks of mist creep along the ground.
+      at = wrap(aSeed.xy * ${FIELD.toFixed(1)} + WIND * uTime * (0.16 + 0.14 * aSeed.z));
+      up = 0.16 + 0.1 * aSeed.y;
+      alpha = 0.3 + 0.1 * sin(uTime * 0.3 + phase);
+      size *= 150.0 + 110.0 * aSeed.z;
+    } else {
+      // Rain: every drop falls somewhere new.
+      float life = uTime * (1.5 + 0.5 * aSeed.y) + aSeed.z * 7.0, turn = floor(life), age = life - turn, seed = aSeed.x * 91.0 + turn;
+      at = wrap(vec2(hash(seed), hash(seed + 0.37)) * ${FIELD.toFixed(1)});
+      up = mix(3.4, 0.0, age);
+      roll = 0.14;
+      alpha = 0.5;
+      size *= 24.0;
     }
     vec2 rim = abs(at - uCenter) / ${(FIELD / 2).toFixed(1)}, edge = uBoard - abs(at);
-    if (kind < 2.5) alpha *= 1.0 - smoothstep(0.82, 1.0, max(rim.x, rim.y));
-    alpha *= smoothstep(0.0, 0.6, min(edge.x, edge.y));
+    if (abs(kind - 3.0) > 0.5) alpha *= 1.0 - smoothstep(0.82, 1.0, max(rim.x, rim.y));
+    alpha *= smoothstep(0.0, kind > 6.5 && kind < 7.5 ? 2.0 : 0.6, min(edge.x, edge.y));
     vUv = vec2(position.x, position.y - 0.5) * 2.0;
-    vColor = vec4(aColor * uDaylight, alpha);
-    vLook = vec2(kind, beat);
+    vColor = vec4(kind > 4.5 && kind < 6.5 ? aColor : aColor * uDaylight, alpha); // sparks and fireflies bring their own light
+    vLook = vec2(kind, kind > 6.5 && kind < 7.5 ? phase : beat);
     vec3 anchor = vec3(at.x, ${GROUND.toFixed(3)}, at.y);
     if (alpha < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); // off the screen
-    else if (kind > 2.5) gl_Position = projectionMatrix * viewMatrix * vec4(anchor + vec3(q.x, 0.0, q.y) * size, 1.0);
+    else if (kind > 2.5 && kind < 3.5 || kind > 6.5 && kind < 7.5) gl_Position = projectionMatrix * viewMatrix * vec4(anchor + vec3(q.x, 0.0, q.y) * size, 1.0);
     else {
       float c = cos(roll), s = sin(roll);
       if (kind > 1.5) q.x *= beat;
@@ -90,7 +127,21 @@ const FRAGMENT = /* glsl */ `
   varying vec2 vUv;
   varying vec4 vColor;
   varying vec2 vLook;
+  /** The story stages' own: ash, embers, fireflies, mist and rain. */
+  void glimmer() {
+    float far = length(vUv), a = vColor.a, light = 1.0; // light 0 adds to what is behind instead of covering it
+    if (vLook.x < 4.5) a *= step(max(abs(vUv.x), abs(vUv.y)), 0.8);
+    else if (vLook.x < 5.5) { a *= far < 0.3 ? 1.0 : 0.5 * pow(max(0.0, 1.0 - far), 2.0); light = 0.0; }
+    else if (vLook.x < 6.5) { a *= far < 0.16 ? 1.0 : 0.6 * pow(max(0.0, 1.0 - far), 2.0); light = 0.0; }
+    else if (vLook.x < 7.5) {
+      float wisp = 0.6 + 0.4 * sin(vUv.x * 5.0 + vLook.y) * sin(vUv.y * 7.0 - vLook.y * 2.0);
+      a *= pow(max(0.0, 1.0 - far), 1.4) * wisp;
+    } else a *= step(abs(vUv.x), 0.05) * smoothstep(-1.0, 0.6, vUv.y);
+    if (a < 0.004) discard;
+    gl_FragColor = vec4(vColor.rgb * a, a * light); // premultiplied
+  }
   void main() {
+    if (vLook.x > 3.5) { glimmer(); return; }
     float cells = vLook.x < 0.5 ? 9.0 : vLook.x < 1.5 ? 6.0 : vLook.x < 2.5 ? 11.0 : 19.0; // drawn in art pixels
     vec2 p = (floor((vUv * 0.5 + 0.5) * cells) + 0.5) / cells * 2.0 - 1.0;
     float x = abs(p.x), shade = 1.0;
@@ -121,20 +172,8 @@ export class AmbientLife {
   constructor(view) {
     this.view = view;
     this._ahead = new THREE.Vector3();
-    const seeds = [], tints = [], color = new THREE.Color();
-    for (const { kind, count, colors } of LIFE) {
-      for (let i = 0; i < count; i++) {
-        seeds.push((i + Math.random()) / count, Math.random(), Math.random(), kind);
-        tints.push(...color.setHex(colors[i % colors.length], THREE.LinearSRGBColorSpace).toArray());
-      }
-    }
-    const quad = createSpriteQuad(), geo = new THREE.InstancedBufferGeometry();
-    geo.instanceCount = tints.length / 3;
-    geo.setIndex(quad.index);
-    geo.setAttribute('position', quad.attributes.position);
-    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
-    geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(tints), 3));
-    this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
+    this._life = LIFE;
+    this.mesh = new THREE.Mesh(this._populate(LIFE), new THREE.ShaderMaterial({
       vertexShader: VERTEX, fragmentShader: FRAGMENT,
       uniforms: { uTime: sharedUniforms.uTime, uDaylight: sharedUniforms.uDaylight, uCenter: { value: new THREE.Vector2() }, uBoard: { value: new THREE.Vector2() } },
       transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide,
@@ -144,6 +183,31 @@ export class AmbientLife {
     this.mesh.raycast = () => {};
     view.scene.add(this.mesh);
     view.frameHooks.push(() => this._follow());
+  }
+
+  /** Change what drifts about: a list of [kind, how many, colors], or nothing for the usual. */
+  dress(life = LIFE) {
+    if (life === this._life) return;
+    this._life = life;
+    this.mesh.geometry.dispose();
+    this.mesh.geometry = this._populate(life);
+  }
+
+  _populate(life) {
+    const seeds = [], tints = [], color = new THREE.Color();
+    for (const [kind, count, colors] of life) {
+      for (let i = 0; i < count; i++) {
+        seeds.push((i + Math.random()) / count, Math.random(), Math.random(), KINDS.indexOf(kind));
+        tints.push(...color.setHex(colors[i % colors.length], THREE.LinearSRGBColorSpace).toArray());
+      }
+    }
+    const quad = createSpriteQuad(), geo = new THREE.InstancedBufferGeometry();
+    geo.instanceCount = tints.length / 3;
+    geo.setIndex(quad.index);
+    geo.setAttribute('position', quad.attributes.position);
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seeds), 4));
+    geo.setAttribute('aColor', new THREE.InstancedBufferAttribute(new Float32Array(tints), 3));
+    return geo;
   }
 
   /** Keep the field around the ground in the middle of the screen. */

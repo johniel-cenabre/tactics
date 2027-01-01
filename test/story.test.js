@@ -4,6 +4,8 @@ import { createUnit } from '../src/sim/unit.js';
 import { evaluateStory } from '../src/sim/story.js';
 import { NO_AIMS, stageAims } from '../src/ai/objectives.js';
 import { computeDraftOrder, startDraft } from '../src/sim/draft.js';
+import { CLASS_KEYS } from '../src/data/classes.js';
+import { resolveClassPool, STAGES } from '../src/data/stages.js';
 import { TileType } from '../src/world/tile-types.js';
 import { flatWorld, makeCtx } from './helpers.js';
 
@@ -55,6 +57,19 @@ describe('startDraft story options', () => {
     expect(state.draft.availableClasses.has('knight')).toBe(true);
     expect(state.draft.availableClasses.has('mage')).toBe(true);
     expect(state.draft.availableClasses.has('assassin')).toBe(false);
+  });
+});
+
+describe('the heroes of the story', () => {
+  const missing = (used) => CLASS_KEYS.filter((k) => !used.has(k));
+
+  it('all stand on some battlefield', () => {
+    expect(missing(new Set(STAGES.flatMap(({ map }) => map.units.map((u) => u.class))))).toEqual([]);
+  });
+
+  it('can all be drafted in a stage that picks its own', () => {
+    const picky = STAGES.filter((s) => s.classPool.allow);
+    expect(missing(new Set(picky.flatMap((s) => [...resolveClassPool(s.classPool)])))).toEqual([]);
   });
 });
 
@@ -113,14 +128,14 @@ describe('evaluateStory', () => {
 
   it('wins on survive after enough turns', () => {
     const state = storyState(
-      { win: [{ type: 'survive', turns: 5 }], lose: [] },
+      { win: [{ type: 'survive' }], lose: [] },
       [
         { player: 1, x: 1, y: 1 },
         { player: 2, x: 4, y: 4 },
       ],
     );
     expect(evaluateStory(state).outcome).toBe(null);
-    state.turnCount = 5;
+    state.turnCount = state.settings.maxTurns;
     expect(evaluateStory(state).outcome).toBe('win');
   });
 
@@ -208,6 +223,23 @@ describe('evaluateStory', () => {
       boss.hp = 0;
       expect(evaluateStory(state).outcome).toBe('win');
     });
+  });
+
+  it('sends the CPU after whoever is closest to the goal', () => {
+    const goal = { type: 'reach', tiles: [{ x: 7, y: 7 }] };
+    const aims = (win) => {
+      const state = storyState({ win: [win], lose: [] }, [
+        { player: 1, x: 1, y: 1, tag: 'envoy' },
+        { player: 1, x: 5, y: 5 },
+        { player: 2, x: 4, y: 4 },
+      ]);
+      const [far, near, guard] = state.units, { focus, position } = stageAims(state, guard);
+      return { far: focus(far), near: focus(near), back: position({ gx: 6, gy: 6 }) - position({ gx: 1, gy: 2 }) };
+    };
+    const any = aims(goal), escort = aims({ ...goal, unitTag: 'envoy' });
+    expect(any.near).toBeGreaterThan(any.far * 3);
+    expect(any.back).toBeGreaterThan(0);
+    expect(escort.far).toBeGreaterThan(escort.near); // only the envoy counts
   });
 
   it('requires all win objectives', () => {

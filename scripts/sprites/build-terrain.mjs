@@ -10,6 +10,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { packShelves, Canvas } from './atlas.mjs';
+import { buildGround } from './ground-tiles.mjs';
 import { enhance, HD } from './hd.mjs';
 import { region, sheet } from './terrain-sources.mjs';
 
@@ -17,63 +18,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = join(ROOT, 'assets', 'sprites');
 const T = 32;
 
-function over(dst, src, dx, dy) {
-  for (let y = 0; y < src.height; y++) {
-    for (let x = 0; x < src.width; x++) {
-      const s = (y * src.width + x) * 4;
-      if (src.data[s + 3] < 128) continue;
-      const d = ((dy + y) * dst.width + dx + x) * 4;
-      src.data.copy(dst.data, d, s, s + 4);
-    }
-  }
-}
-
 // --- tiles ---
 
 async function buildTiles() {
-  const ground = await sheet('Terrain/terrain_summer.png');
-  const cliff = await sheet('Terrain/cliff_summer.png');
-  const floor = await sheet('Structure/Floor/Tile C.png');
-  const wild = await sheet('Terrain/wildflowers_summer.png');
-  const at = (sx, sy, w, h) => region(ground, sx * T, sy * T, w * T, h * T);
-
-  // Earth wall under the board edge; the grassy version gets the turf fringe on top.
-  const earth = new Canvas(64, 96);
-  for (let y = 0; y < 96; y += T) {
-    for (const x of [0, T]) over(earth, region(cliff, 176, 128, T, T), x, y);
-  }
-  const turf = new Canvas(64, 96);
-  over(turf, earth, 0, 0);
-  for (const x of [0, T]) over(turf, at(1, 2, 1, 0.5), x, 0);
-
-  const blocks = {
-    grass: at(3, 1, 3, 2),
-    grassEdge: at(0, 0, 3, 3),
-    grassInner: at(0, 6, 2, 2),
-    dirt: at(3, 3, 3, 2),
-    waterEdge: at(0, 10, 3, 3),
-    waterInner: at(0, 13, 2, 2),
-    water: at(12, 16, 2, 2),
-    stoneRed: region(floor, 0, 64, 64, 64, [1.12, 0.86, 0.8]),
-    stoneBlue: region(floor, 64, 64, 64, 64, [0.9, 1.0, 1.16]),
-    stoneGold: region(floor, 0, 0, 64, 64, [1.02, 0.93, 0.68]),
-    wallTurf: turf,
-    wallEarth: earth,
-    flowers: region(wild, 0, 0, 144, 160),
-  };
-  const names = Object.keys(blocks);
-  const big = names.map((n) => enhance(blocks[n], { tiling: n !== 'flowers', melt: { radius: 2, range: 22 } }));
-  const pack = packShelves(big.map((b) => ({ w: b.width, h: b.height })), [512, 1024]);
-  const atlas = new Canvas(pack.width, pack.height);
-  const table = {};
-  names.forEach((n, i) => {
-    const p = pack.pos[i];
-    const b = big[i];
-    atlas.blit(b.data, b.width, 0, 0, b.width, b.height, p.x, p.y);
-    table[n] = [p.x, p.y, b.width, b.height];
-  });
+  const { atlas, table } = await buildGround('summer');
   const bytes = await atlas.saveWebp(join(OUT, 'terrain.webp'), 92);
-  console.log(`terrain  ${pack.width}x${pack.height}  ${(bytes / 1024).toFixed(1)} KB`);
+  console.log(`terrain  ${atlas.width}x${atlas.height}  ${(bytes / 1024).toFixed(1)} KB`);
   return table;
 }
 

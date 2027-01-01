@@ -794,7 +794,7 @@
     },
     {
       "player": 2,
-      "class": "hunter",
+      "class": "treant",
       "level": 1,
       "x": 9,
       "y": 5,
@@ -816,7 +816,7 @@
     },
     {
       "player": 2,
-      "class": "lancer",
+      "class": "druid",
       "level": 1,
       "x": 11,
       "y": 3,

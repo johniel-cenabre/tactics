@@ -13,8 +13,8 @@ import { unitsAround } from '../sim/area.js';
 import { guardedBy } from '../sim/temp-effects.js';
 
 const WORTH_DEBUFFING_HP = 0.5;
-/** So many allies about to fight, besides the unit itself, make up for a lost turn. */
-const WORTH_COVERING = 2;
+/** So many enemies caught at once make up for a lost turn. */
+const WORTH_CATCHING = 3;
 
 /** Buffs that take the place of an attack, and when that is worth it. */
 const WORTH_IT = {
@@ -26,8 +26,13 @@ const WORTH_IT = {
   endure: (_state, unit) => hpRatio(unit) <= 0.6,
   /** Only for as long as the unit can take it. */
   link: (_state, unit) => hpRatio(unit) >= 0.5,
-  bearForm: (state, unit) => [unit, ...guardedBy(state.units, unit)].some((u) => hpRatio(u) <= 0.7),
-  barkSkin: (state, unit, skill) => unitsAround(state.units, unit, skill).filter((ally) => canReachEnemy(state, ally)).length >= WORTH_COVERING,
+  /** Its strength and most of its healing come from links. */
+  bearForm: (state, unit) => {
+    const linked = guardedBy(state.units, unit);
+    return linked.length > 0 && [unit, ...linked].some((u) => hpRatio(u) <= 0.7);
+  },
+  entangle: (state, unit, skill) => unitsAround(state.units, unit, skill)
+    .filter((foe) => !foe.tempDebuffs?.some((e) => e.effectKey === skill.effectKey)).length >= WORTH_CATCHING,
 };
 
 /** Skills that also hurt, and steals that last, are not held back by these rules. */
