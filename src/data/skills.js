@@ -7,7 +7,8 @@
 //   hpCost? (HP the caster pays, to the last if need be: the skill list warns the player,
 //   and only the CPU holds back, see ai/hp-rules.js)
 //   allIn? (costs all HP and MP), radius? (reaches everybody on the side it `affects`, 'enemy'
-//   or 'ally', this many tiles around the caster),
+//   or 'ally', this many tiles around the caster, or around whoever rises if `around` is 'risen'),
+//   leap? (the caster jumps to the target and lands beside it, see sim/leap.js),
 //   notSelf? (an ally skill for somebody else), possessed? (only for an ally under Possess,
 //   who casts it with the level and MP of the one who took them over)
 //
@@ -25,7 +26,7 @@ export const CLASS_SKILLS = {
   ],
   monk: [
     { name: 'Mantra', description: 'Gain LUK based on INT for ally (3 turns) and self (2 turns).', cost: 3, target: 'ally', range: 1, level: 2, effectKey: 'mantra' },
-    { name: 'Chakra', description: 'Heal HP for both ally and self.', cost: 6, target: 'ally', range: 4, level: 3, effectKey: 'chakra' },
+    { name: 'Chakra', description: 'Heal HP for both ally and self.', cost: 5, target: 'ally', range: 4, level: 3, effectKey: 'chakra' },
   ],
   ghoul: [
     { name: 'Weaken', description: 'Steal 2 VIT from an enemy.', cost: 3, target: 'enemy', range: 1, level: 2, effectKey: 'weaken' },
@@ -84,8 +85,8 @@ export const CLASS_SKILLS = {
     { name: 'Fortify', description: 'Gain +1 STR and +3 VIT for both ally and self for 2 turns.', cost: 6, target: 'ally', range: 2, level: 3, effectKey: 'fortify' },
   ],
   alchemist: [
-    { name: 'Poison', description: 'Poison enemy for 3 turns.', cost: 4, target: 'enemy', range: 5, level: 1, effectKey: 'poison' },
-    { name: 'Concoct', description: 'Deal INT-based damage and add 50% of it to your LUK', cost: 7, target: 'enemy', range: 7, level: 2, effectKey: 'concoct' },
+    { name: 'Poison', description: 'Poison enemy for 3 turns.', cost: 4, target: 'enemy', range: 6, level: 1, effectKey: 'poison' },
+    { name: 'Concoct', description: 'Deal INT-based damage and add all of it to your LUK', cost: 7, target: 'enemy', range: 7, level: 2, effectKey: 'concoct' },
   ],
   vampire: [
     { name: 'Gaze', description: 'Steal 3 AGI and 3 VIT for 3 turns', cost: 5, target: 'enemy', range: 4, level: 1, effectKey: 'gaze' },
@@ -93,11 +94,11 @@ export const CLASS_SKILLS = {
   ],
   necromancer: [
     { name: 'Debilitate', description: "Steal target's 3 HP and 3 VIT for 4 turns", cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'debilitate' },
-    { name: 'Reanimate', description: 'Resurrect dead unit to your control', cost: 9, target: 'self', range: 0, level: 2, effectKey: 'reanimate' },
+    { name: 'Reanimate', description: 'Resurrect dead unit to your control, and deal INT-based damage to enemies 1 tile away from it', cost: 9, target: 'self', range: 0, radius: 1, affects: 'enemy', around: 'risen', level: 2, effectKey: 'reanimate' },
   ],
   barbarian: [
     { name: 'War Cry', description: 'Gain VIT and DEX based on lost HP for 3 turns, for -2 HP', cost: 0, hpCost: 2, target: 'self', range: 0, level: 1, effectKey: 'warCry' },
-    { name: 'Bash', description: "Reduce target's AGI to 0 for 3 turns", cost: 3, target: 'enemy', range: 1, level: 2, effectKey: 'bash' },
+    { name: 'Meteor Kick', description: "Drop kick an enemy from afar and land beside it. Reduce its AGI to 0 for 3 turns, for -2 HP", cost: 2, hpCost: 2, target: 'enemy', range: 5, leap: true, level: 2, effectKey: 'meteorKick' },
   ],
   cannibal: [
     { name: 'Gnaw', description: 'Deal STR based damage to heal self', cost: 3, target: 'enemy', range: 1, level: 2, effectKey: 'gnaw' },
@@ -112,8 +113,8 @@ export const CLASS_SKILLS = {
     { name: 'Overheal', description: 'Heal ally (3 turns) and self (2 turns)', cost: 7, target: 'ally', range: 6, level: 2, effectKey: 'overheal' },
   ],
   amazon: [
-    { name: 'Skewer', description: 'Deal DEX-based damage, and lower AGI by the same amount for 3 turns', cost: 4, target: 'enemy', range: 3, level: 2, effectKey: 'skewer' },
-    { name: 'Rapid', description: 'Double attack for 1 turn', cost: 5, target: 'self', range: 0, level: 3, effectKey: 'rapid' },
+    { name: 'Skewer', description: 'Deal STR+DEX-based damage, and permanently lower AGI by half of it', cost: 3, target: 'enemy', range: 3, level: 2, effectKey: 'skewer' },
+    { name: 'Rapid', description: 'Your attacks and your skills on enemies strike twice for 1 turn', cost: 4, target: 'self', range: 0, level: 3, effectKey: 'rapid' },
   ],
   gladiator: [
     { name: 'Charge', description: 'Until the end of your next turn, add half your VIT to your STR but lose 70% of your VIT', cost: 4, target: 'self', range: 0, level: 2, effectKey: 'charge' },
@@ -124,8 +125,8 @@ export const CLASS_SKILLS = {
     { name: 'Bear Form', description: 'For 3 turns, turn into a bear: linked allies give you +2 STR instead of +1, and you regain 2 HP each turn, plus 2 for every linked ally. They regain half as much', cost: 6, target: 'self', range: 0, level: 2, effectKey: 'bearForm' },
   ],
   demon: [
-    { name: 'Possess', description: 'Take control of an ally, who moves and acts right away, for -2 HP', cost: 3, hpCost: 2, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
-    { name: 'Hell Fire', description: 'Only for an ally under Possess, with your MP: deal damage based on your INT, and burn for 2 turns based on your LUK', cost: 3, target: 'enemy', possessed: true, range: 1, level: 2, effectKey: 'hellFire' },
+    { name: 'Possess', description: 'Take control of an ally, who moves and acts right away', cost: 5, target: 'ally', notSelf: true, range: 4, level: 1, effectKey: 'possess' },
+    { name: 'Hell Fire', description: 'Only for an ally under Possess, with your MP: deal damage based on your INT, and burn for 2 turns based on your LUK', cost: 6, target: 'enemy', possessed: true, range: 1, level: 2, effectKey: 'hellFire' },
   ],
   fallen: [
     { name: 'Unholy Light', description: 'Deal INT+LUK-based damage to both HP and MP', cost: 5, target: 'enemy', range: 5, level: 1, effectKey: 'unholyLight' },

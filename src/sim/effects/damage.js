@@ -3,6 +3,7 @@
 // roll, floating text, vodoo mirror, and death handling.
 
 import { unitsAround } from '../area.js';
+import { lower } from './steal.js';
 
 export const damageEffects = {
   arcaneBolt(ctx) {
@@ -109,9 +110,8 @@ export const damageEffects = {
     if (!t) return;
     const d = Math.max(1, Math.floor(getEff(u, 'int') * 0.8 - (getEff(t, 'int') * 0.4 + getEff(t, 'luk') * 0.2)));
     ctx.damage(t, d, { spell: true });
-    const lukVal = Math.max(1, Math.floor(d * 0.5));
-    u.luk = Math.max(1, (u.luk || 0) + lukVal);
-    ctx.statText(u.x, u.y, `+${lukVal} LUK`, true);
+    u.luk += d;
+    ctx.statText(u.x, u.y, `+${d} LUK`, true);
   },
 
   bloodSuck(ctx) {
@@ -133,10 +133,10 @@ export const damageEffects = {
   skewer(ctx) {
     const { u, t, getEff } = ctx;
     if (!t) return;
-    const d = Math.max(1, Math.ceil(getEff(u, 'dex') * 0.9 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
+    const d = Math.max(1, Math.ceil(getEff(u, 'str') * 0.4 + getEff(u, 'dex') * 0.5 - (getEff(t, 'vit') * 0.3 + getEff(t, 'luk') * 0.2)));
     if (!ctx.damage(t, d)) return;
-    ctx.debuff(t, { agi: d }, 3);
-    ctx.statText(t.x, t.y, `-${d} AGI`, false);
+    const lost = lower(t, 'agi', Math.max(1, Math.floor(d / 2)));
+    ctx.statText(t.x, t.y, `-${lost} AGI`, false);
   },
 
   unholyLight(ctx) {

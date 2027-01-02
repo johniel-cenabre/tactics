@@ -164,12 +164,13 @@ export const buffEffects = {
     ctx.damage(u, 2, { selfCost: true });
   },
 
-  bash(ctx) {
-    const { t } = ctx;
+  meteorKick(ctx) {
+    const { u, t, skill } = ctx;
     if (!t) return;
     const dVal = t.agi + effectTotal(t.tempBuffs, 'agi');
     ctx.debuff(t, { agi: dVal }, 3);
     ctx.statText(t.x, t.y, `-${dVal} AGI`, false);
+    ctx.damage(u, skill.hpCost, { selfCost: true });
   },
 
   foresight(ctx) {
@@ -195,7 +196,7 @@ export const buffEffects = {
   rapid(ctx) {
     const { u } = ctx;
     ctx.buff(u, { doubleAttack: true }, 2);
-    ctx.statText(u.x, u.y, `Double attack for 1 turn`, true);
+    ctx.statText(u.x, u.y, 'Strikes twice for 1 turn', true);
   },
 
   charge(ctx) {

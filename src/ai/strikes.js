@@ -9,6 +9,7 @@
 import { AI_WEIGHTS as W } from '../data/ai-config.js';
 import { hasLineOfSight } from '../world/grid.js';
 import { FACING_BACK_MULT, resolvePush } from '../sim/combat.js';
+import { landingTile } from '../sim/leap.js';
 import { endurance } from '../sim/mp-shield.js';
 import { guardOf, guardShare, linkedHit, shareHit, vodooLinked, vodooTargets } from '../sim/temp-effects.js';
 import { forecastAttack, forecastSkill, usableSkills } from './forecast.js';
@@ -77,21 +78,24 @@ function tilesInReach(state, unit) {
   return state.hasMoved && unit === state.getActiveUnit() ? [here] : [here, ...getReachableTiles(state, unit)];
 }
 
+/** What a hit that cannot miss is worth, cast from a tile. */
+export function hitWorth(foe, damage, tile, aims) {
+  const dealt = Math.round(damage * attackMultiplierFrom(tile.gx, tile.gy, foe)), left = endurance(foe);
+  return Math.min(left, dealt) * aims.focus(foe) + (dealt >= left ? W.kill + aims.bounty(foe) : 0);
+}
+
 /**
  * A skill that hits every enemy around the unit and costs its life. It goes off where it
  * catches the most of them, and of those places where it does the most.
  */
 function blast(state, unit, skill, aims) {
   const victims = livingEnemies(state, unit).map((foe) => ({
-    foe, damage: forecastSkill(unit, unit, skill, undefined, [{ ...foe, x: unit.x, y: unit.y }]).damage,
+    foe, damage: forecastSkill(unit, unit, skill, undefined, [foe]).damage,
   }));
   const caught = (tile) => victims.filter(({ foe }) => manhattan(tile.gx, tile.gy, foe.x, foe.y) <= skill.radius);
   const worth = (tile) => ({
     kills: false,
-    value: caught(tile).reduce((sum, { foe, damage }) => {
-      const dealt = Math.round(damage * attackMultiplierFrom(tile.gx, tile.gy, foe)), left = endurance(foe);
-      return sum + Math.min(left, dealt) * aims.focus(foe) + (dealt >= left ? W.kill + aims.bounty(foe) : 0);
-    }, -W.sacrifice),
+    value: caught(tile).reduce((sum, { foe, damage }) => sum + hitWorth(foe, damage, tile, aims), -W.sacrifice),
   });
   const options = tilesInReach(state, unit).map((tile) => ({ tile, count: caught(tile).length, value: worth(tile).value }));
   const spot = options.reduce((a, b) => (b.count - a.count || b.value - a.value) > 0 ? b : a);
@@ -122,18 +126,20 @@ function strike(state, unit, target, aims, forecast, skill = null) {
     const { collisionDamage } = resolvePush(state, { ...unit, x: tile.gx, y: tile.gy }, target, push);
     return shareHit(collisionDamage, sharing.length).own;
   };
+  const endsOn = skill?.leap ? (tile) => landingTile(state, { ...unit, x: tile.gx, y: tile.gy }, target) : (tile) => tile;
   return {
-    target, skill, forecast,
+    target, skill, forecast, endsOn,
     damages: damage > 0,
     most: land(FACING_BACK_MULT).own,
     healed: selfHeal - selfCost,
     reaches: inRange(state.world, target, skill ? skill.range : unit.range ?? 1),
     worth(tile) {
       // Where it is struck from changes how hard the blow lands and how likely.
-      const angle = attackMultiplierFrom(tile.gx, tile.gy, target);
+      const from = endsOn(tile);
+      const angle = attackMultiplierFrom(from.gx, from.gy, target);
       const chance = dodgeable ? estimateHitChance(unit, target, angle) : 1;
       const { own, each, passed } = land(angle);
-      const dealt = own + slam(tile, own);
+      const dealt = own + slam(from, own);
       const lethal = dealt >= left;
       const toll = (units, part) => units.reduce((sum, u) => sum + Math.min(endurance(u), part) + (part >= endurance(u) ? W.kill : 0), 0);
       const besides = toll(linked, linkedHit(own)) + (passed ? toll([guard], passed) : 0) - toll(sharing, each);

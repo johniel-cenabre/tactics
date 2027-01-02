@@ -66,6 +66,7 @@ export class Highlights {
     this.square = this._layer(SQUARE_SIZE);
     this.targetGlow = this._layer(GLOW_SIZE, { color: STYLES.attack.glow });
     this.targetSquare = this._layer(SQUARE_SIZE, { color: STYLES.attack.square });
+    this.landing = this._layer(SQUARE_SIZE, { color: STYLES.move.square, opacity: 0.85 });
     this.pointer = this._pointer();
     this.rally = this._layer(GLOW_SIZE, { color: RALLY_COLOR, opacity: 0.42 });
     this.flag = this._flag();
@@ -128,7 +129,7 @@ export class Highlights {
   }
 
   clear() {
-    this.glow.count = this.square.count = this.targetGlow.count = this.targetSquare.count = 0;
+    this.glow.count = this.square.count = this.targetGlow.count = this.targetSquare.count = this.landing.count = 0;
     this._changed();
   }
 
@@ -141,6 +142,12 @@ export class Highlights {
     this._fill(this.square, tiles, 0.016);
     this._fill(this.targetGlow, targets, 0.018);
     this._fill(this.targetSquare, targets, 0.02);
+    this._changed();
+  }
+
+  /** The tile the active unit would jump to; nothing hides it. */
+  showLanding(tile) {
+    this._fill(this.landing, tile ? [tile] : [], 0.022);
     this._changed();
   }
 

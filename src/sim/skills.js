@@ -5,9 +5,11 @@
 import { CLASS_SKILLS, getSkillEffectDisplayTitle } from '../data/skills.js';
 import { getEffectiveStat } from './unit.js';
 import { hasLineOfSight, getTilesInManhattanRange } from '../world/grid.js';
+import { areaCenter } from './area.js';
 import { applyDamage, applyKnockback } from './combat.js';
 import { addBuff, addDebuff } from './temp-effects.js';
 import { getEffectHandler } from './effects/index.js';
+import { applyLeap } from './leap.js';
 import { lastFallen, transform } from './transform.js';
 
 /** A unit in another shape keeps its own skills beside the new ones, except the one that changed it. */
@@ -79,7 +81,8 @@ export function getSkillRangeTiles(state, unit, skill) {
     tiles.push({ gx: unit.x, gy: unit.y });
     return tiles;
   }
-  const distMap = getTilesInManhattanRange(world, unit.x, unit.y, skill.radius ?? range);
+  const from = areaCenter(state, unit, skill) ?? unit;
+  const distMap = getTilesInManhattanRange(world, from.x, from.y, skill.radius ?? range);
   distMap.forEach((d, k) => {
     const gx = k % world.w;
     const gy = (k / world.w) | 0;
@@ -97,6 +100,7 @@ export function applySkillEffect(ctx, unit, target, skill, summonApi = {}) {
   const effectKey = skill.effectKey;
   const handler = getEffectHandler(effectKey);
   const displayName = getSkillEffectDisplayTitle(effectKey);
+  if (skill.leap) applyLeap(ctx, unit, target);
   ctx.emit('floatingText', { gx: unit.x, gy: unit.y, text: displayName, kind: 'skill-name' });
 
   const changed = new Set([unit, target].filter(Boolean));

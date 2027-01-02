@@ -21,6 +21,7 @@ export function bindSounds(bus, state, sounds) {
   bus.on('spellReleased', () => sounds.play('spellCast'));
   bus.on('blowReleased', () => sounds.play('swing'));
   bus.on('shotReleased', () => sounds.play('shot'));
+  bus.on('unitLeapt', () => sounds.play('heavyHit'));
   bus.on('floatingText', ({ kind }) => {
     if (kind !== 'damage') sounds.play(TEXT_SOUNDS[kind]);
     else if (magic) sounds.play('spellHit');

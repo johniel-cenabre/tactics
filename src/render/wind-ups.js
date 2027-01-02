@@ -45,6 +45,15 @@ export const WIND_UPS = {
     });
   } },
 
+  /** Skip back for a run-up, then sink down on both legs like a spring. */
+  spring: { glint: 0.1, at(t) {
+    const skip = phase(t, 0.04, 0.42), dip = easeOut(phase(t, 0.44, 0.84));
+    return pose({
+      draw: 0.3 * dip, step: -0.42 * smooth(skip), lift: 0.16 * arc(skip), lean: 0.16 * arc(skip) + 0.3 * dip,
+      wide: 1 + 0.16 * dip, tall: 1 + 0.05 * arc(skip) - 0.26 * dip,
+    });
+  } },
+
   /** Pull the point back twice, the second time all the way. */
   pump: { glint: 0.45, at(t) {
     const pull = t < 0.44 ? lerp(0, 0.65, arc(phase(t, 0, 0.44))) : easeOut(phase(t, 0.44, 0.86));

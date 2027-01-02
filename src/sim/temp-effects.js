@@ -50,6 +50,11 @@ export function strikesTwice(unit) {
   return !!unit.tempBuffs?.some((e) => e.doubleAttack);
 }
 
+/** How many times the unit's basic attack strikes, or a skill of its takes effect: only those on an enemy repeat. */
+export function strikeCount(unit, skill = null) {
+  return strikesTwice(unit) && (!skill || skill.target === 'enemy') ? 2 : 1;
+}
+
 /** Whether the unit gets up again after a deadly blow. */
 export function endures(unit) {
   return !!unit.tempBuffs?.some((e) => e.endure);

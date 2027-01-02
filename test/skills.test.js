@@ -107,7 +107,7 @@ describe('skill effects', () => {
     expect(other.tempBuffs[0]).toMatchObject({ vit: 0, maxHp: 3 });
   });
 
-  it('skewer takes HP and AGI, and neither when it misses', () => {
+  it('skewer takes HP and half as much AGI for good, and neither when it misses', () => {
     const skewer = (agi) => {
       const state = new GameState({ seed: 1 });
       state.world = flatWorld();
@@ -116,11 +116,11 @@ describe('skill effects', () => {
       applySkillEffect(makeCtx(state).ctx, caster, target, { effectKey: 'skewer', target: 'enemy', range: 3 });
       return target;
     };
-    const hit = skewer(1), missed = skewer(9999);
-    expect(hit.hp).toBe(30 - 6); // 0.9 DEX - 0.3 VIT
-    expect(hit.tempDebuffs).toEqual([{ agi: 6, effectKey: 'skewer', duration: 3 }]);
-    expect(missed.hp).toBe(30);
-    expect(missed.tempDebuffs ?? []).toEqual([]);
+    const hit = skewer(8), slow = skewer(3), missed = skewer(9999);
+    expect(hit.hp).toBe(30 - 10); // 0.4 STR + 0.5 DEX - 0.3 VIT
+    expect([hit.agi, hit.tempDebuffs ?? []]).toEqual([3, []]);
+    expect(slow.agi).toBe(1); // never all of it
+    expect([missed.hp, missed.agi]).toEqual([30, 9999]);
   });
 
   it('chakra heals the caster', () => {

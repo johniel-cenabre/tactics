@@ -53,6 +53,7 @@ const LOCAL = /* glsl */ `
   uniform vec2 uOff;    // cell's top-left corner relative to the feet, pixels
   uniform float uSide;  // -1 mirrors the art
   uniform vec4 uPose;   // stretch x, stretch y, bend, lift (world units)
+  uniform float uTilt;  // turned about the hips, clockwise
   uniform vec4 uIdle;   // resting amount, phase, how labored, body size (1 = a person)
   uniform float uTime;
   varying vec2 vPx;
@@ -72,6 +73,9 @@ const LOCAL = /* glsl */ `
     // Bend like a sapling: feet planted, the curve growing towards the head.
     float curve = h < 1.0 ? h * h : 2.0 * h - 1.0;
     p.x += (uPose.z + sway * 0.07) * curve * ${HEAD_PX.toFixed(1)};
+    vec2 hips = vec2(0.0, ${(HEAD_PX * 0.45).toFixed(1)});
+    float c = cos(uTilt), s = sin(uTilt);
+    p = hips + mat2(c, -s, s, c) * (p - hips);
     return p * ${UNIT_PER_PX.toFixed(6)};
   }
 `;
@@ -158,7 +162,7 @@ export class Afterimages {
     this.pool = Array.from({ length: count }, () => {
       const uniforms = {
         uMap: { value: null }, uSize: { value: new THREE.Vector2() }, uRect: { value: new THREE.Vector4() },
-        uOff: { value: new THREE.Vector2() }, uSide: { value: 1 }, uPose: { value: new THREE.Vector4() },
+        uOff: { value: new THREE.Vector2() }, uSide: { value: 1 }, uPose: { value: new THREE.Vector4() }, uTilt: { value: 0 },
         uTint: { value: new THREE.Vector4() }, uFade: { value: new THREE.Vector2() }, uIdle: { value: new THREE.Vector4(0, 0, 0, 1) },
         uOutline: { value: new THREE.Vector4() }, uTime: sharedUniforms.uTime, uUnitLight: sharedUniforms.uUnitLight,
       };
@@ -181,7 +185,7 @@ export class Afterimages {
     this._next = (this._next + 1) % this.pool.length;
     const from = figure.uniforms, to = mesh.material.uniforms;
     to.uMap.value = from.uMap.value;
-    to.uSide.value = from.uSide.value;
+    for (const k of ['uSide', 'uTilt']) to[k].value = from[k].value;
     for (const k of ['uSize', 'uRect', 'uOff', 'uPose']) to[k].value.copy(from[k].value);
     to.uTint.value.set(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 0.65);
     figure.body.getWorldPosition(mesh.position);
@@ -206,6 +210,7 @@ export class SpriteFigure extends THREE.Group {
     this._stretch = [1, 1];
     this._lean = 0;
     this._sway = 0;
+    this._tilt = 0;
     this._idle = 1;
     this._clock = 0;
 
@@ -217,6 +222,7 @@ export class SpriteFigure extends THREE.Group {
       uOff: { value: new THREE.Vector2() },
       uSide: { value: 1 },
       uPose: { value: new THREE.Vector4(1, 1, 0, 0) },
+      uTilt: { value: 0 },
       uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
       uFade: { value: new THREE.Vector2(0, 1) },
       uIdle: { value: new THREE.Vector4(1, phase, 0, 1) },
@@ -306,6 +312,10 @@ export class SpriteFigure extends THREE.Group {
   /** Bend sideways on screen regardless of facing, e.g. from a blow. */
   set sway(v) { this._sway = v; }
 
+  /** Lie in the air: turned head first (positive) or feet first, in radians from upright. */
+  set tilt(v) { this._tilt = v; }
+  get flying() { return this._tilt !== 0; }
+
   /** Displace the drawing without moving the unit itself. */
   nudge(x, z) {
     this.body.position.set(x, 0, z);
@@ -351,6 +361,10 @@ export class SpriteFigure extends THREE.Group {
     pose.x = this._stretch[0];
     pose.y = this._stretch[1] * (1 - 0.22 * Math.abs(this._lean * Math.cos(turn)));
     pose.z = (this._lean * Math.sin(turn) + this._sway) * HEAD_PX / Math.max(HEAD_PX, this.art.tall ?? 0); // giants are stiffer
+    // So does lying in the air: only what goes across the screen turns the body.
+    const across = Math.sin(this._tilt) * Math.sin(turn), upright = Math.max(0.35, Math.cos(this._tilt));
+    this.uniforms.uTilt.value = this._tilt ? Math.atan2(across, upright) : 0;
+    if (this._tilt) pose.y *= Math.hypot(across, upright);
     this.uniforms.uSide.value = mirrored ? -1 : 1;
 
     const shown = `${this._anim}${dir}:${this._frame}`;

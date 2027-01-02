@@ -23,7 +23,7 @@ export const BUFF_KEYS = new Set([
   'forge', 'fortify', 'warCry', 'foresight', 'overheal', 'rapid', 'spiritForm', 'charge', 'endure', 'link', 'bearForm',
   'entangle',
 ]);
-export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'bash', 'infect', 'vodoo', 'hex']);
+export const DEBUFF_KEYS = new Set(['impale', 'poison', 'gaze', 'debilitate', 'meteorKick', 'infect', 'vodoo', 'hex']);
 export const PERMANENT_DEBUFF_KEYS = new Set([
   'dominate', 'manaDrain', 'weaken', 'cripple', 'blind', 'raid',
 ]);
@@ -88,7 +88,7 @@ export function effectiveRange(state, unit, { skipSkills = false } = {}) {
   const attackRange = unit.range != null ? unit.range : 1;
   if (skipSkills) return attackRange;
   const skills = getAvailableSkills(state, unit).filter(
-    (s) => !s.disabled && unit.mp >= s.cost && s.target === 'enemy',
+    (s) => !s.disabled && unit.mp >= s.cost && s.target === 'enemy' && !s.leap, // a leap ends beside the enemy
   );
   const maxSkill = skills.length ? Math.max(...skills.map((s) => s.range || 0)) : 0;
   return Math.max(attackRange, maxSkill);

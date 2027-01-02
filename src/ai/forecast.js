@@ -5,7 +5,7 @@ import { basicDamage } from '../sim/combat.js';
 import { getEffectHandler } from '../sim/effects/index.js';
 import { getEffectiveStat } from '../sim/unit.js';
 import { getAvailableSkills } from '../sim/skills.js';
-import { addBuff, addDebuff, strikesTwice } from '../sim/temp-effects.js';
+import { addBuff, addDebuff, strikeCount } from '../sim/temp-effects.js';
 import { estimateHitChance } from './helpers.js';
 
 /** Rough HP value of one point of a stat over one round of fighting. */
@@ -31,9 +31,8 @@ const STATS = Object.keys(STAT_WORTH);
  */
 
 export function forecastAttack(unit, target) {
-  const strikes = strikesTwice(unit) ? 2 : 1;
   return {
-    damage: basicDamage(unit, target) * strikes,
+    damage: basicDamage(unit, target) * strikeCount(unit),
     chance: estimateHitChance(unit, target),
     dodgeable: true,
     heal: 0, selfHeal: 0, selfCost: 0, push: 0, status: 0, effects: [],
@@ -51,13 +50,13 @@ export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS, othe
   const u = { ...unit, mp: unit.mp - (skill.lender ? 0 : skill.cost || 0) };
   const t = target === unit || !target ? u : { ...target };
   const { effectKey } = skill;
-  const around = others.map((o) => ({ ...o }));
+  const around = others.map((o) => ({ ...o, x: unit.x, y: unit.y })); // within reach, wherever that is
   const copies = new Map([[t, target], [u, unit], ...around.map((o, i) => [o, others[i]])]);
   const leave = (kind, add) => (on, stats, duration) => {
     add(on, { ...stats, effectKey, duration });
     out.effects.push({ on: copies.get(on), kind, stats });
   };
-  handler({
+  const ctx = {
     u, t, effectKey, skill, lender: skill.lender,
     state: { units: around },
     getEff: getEffectiveStat,
@@ -74,7 +73,8 @@ export function forecastSkill(unit, target, skill, rounds = LASTING_ROUNDS, othe
       }
       return true;
     },
-  });
+  };
+  for (let left = strikeCount(unit, skill); left > 0; left--) handler(ctx);
   for (const [after, before] of copies) out.status += statusValue(before, after, rounds) * (before.player === unit.player ? 1 : -1);
   return out;
 }
@@ -91,7 +91,6 @@ export function strongestHit(unit, target, skills) {
 }
 
 export function usableSkills(state, unit) {
-  if (strikesTwice(unit)) return []; // Rapid is for attacking
   return getAvailableSkills(state, unit)
     .map((skill, index) => ({ ...skill, index }))
     .filter((skill) => !skill.disabled);

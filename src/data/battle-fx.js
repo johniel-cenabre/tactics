@@ -89,6 +89,7 @@ export function attackLook(classKey) {
  * Skills. `kind` selects the choreography:
  *   strike  close in and hit with the weapon      bolt  cast, then a projectile
  *   aura    cast; energy rises on the receiver     holy  cast; column of light
+ *   leap    fly feet first into the target and come down where the jump ends (skills with `leap`)
  * `stage` sets how dark the board gets and how long the wind-up is:
  *   spell    damaging spells: long, on a dark board
  *   skill    other damage skills: dimmed, with blows struck in light
@@ -125,7 +126,7 @@ const SKILLS = {
   gaze: { kind: 'bolt', steal: true },
   bloodSuck: { kind: 'strike', stage: 'skill', windUp: 'prowl', style: 'claw', steal: true },
   debilitate: { kind: 'bolt', steal: true }, reanimate: { kind: 'holy', color: 0x12ff8a },
-  warCry: { kind: 'aura', color: 0xff5a1a }, bash: { kind: 'strike', windUp: 'hop', style: 'blow' },
+  warCry: { kind: 'aura', color: 0xff5a1a }, meteorKick: { kind: 'leap', windUp: 'spring' },
   gnaw: { kind: 'strike', stage: 'skill', windUp: 'prowl', style: 'claw', steal: true },
   infect: { kind: 'bolt', role: 'attack', projectile: 'dart', drive: true, speed: 17, bubbles: true, color: 0x6bff1a },
   vodoo: { kind: 'bolt' }, spiritForm: { kind: 'holy' },

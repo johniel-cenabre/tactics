@@ -21,9 +21,9 @@ import { MAX_MISSED_TURNS } from '../config.js';
 import { facingToward, moveTiles } from './unit.js';
 import { computeStrikes, applyDamage } from './combat.js';
 import { getAvailableSkills, getSkillTargetTiles, applySkillEffect } from './skills.js';
-import { updateLinks } from './temp-effects.js';
+import { strikeCount, updateLinks } from './temp-effects.js';
 import { endTurn as simEndTurn, checkGameOver, forfeit } from './turn.js';
-import { buildInitiativeOrder, reanimateDeadUnit, handleUnitDeath } from './summon.js';
+import { buildInitiativeOrder, nextToRise, reanimateDeadUnit, handleUnitDeath } from './summon.js';
 import { tryCollectPowerup, spawnPowerup } from './powerups.js';
 import { pickClass as draftPickClass, placeUnit as draftPlaceUnit, getCurrentDraftPlayer } from './draft.js';
 
@@ -235,6 +235,17 @@ export class GameController {
     state.hasAttacked = true;
     state.lastMove = null;
     this.events.emit('unitSkill', { unit, target, skill });
+    for (let left = strikeCount(unit, skill); left > 0 && unit.hp > 0 && target.hp > 0; left--) {
+      await this._useSkill(unit, target, skill);
+      if (this._isGone(unit)) return;
+    }
+    if (unit.hp > 0) tryCollectPowerup(this.ctx, unit); // a leap may have taken it to a gem
+    await this._resolveDeathsAndCheckGameOver();
+    await this._finishAction(unit);
+  }
+
+  async _useSkill(unit, target, skill) {
+    const { state } = this;
     // Apply the effect at the animation's impact moment (like basic-attack onStrike)
     // so damage numbers + victim flinch land with the hit, not after the wind-down.
     let applied = false;
@@ -242,15 +253,12 @@ export class GameController {
       if (applied || this._isGone(unit)) return;
       applied = true;
       applySkillEffect(this.ctx, unit, target, skill, {
-        reanimate: (summoner, corpse) => reanimateDeadUnit(this.ctx, summoner, corpse),
+        reanimate: (summoner) => reanimateDeadUnit(this.ctx, summoner, nextToRise(state.units, summoner)),
         possess: (ally) => this._possess(unit, ally),
       });
     };
     await this._anim('animateSkill', unit, target, skill, apply);
-    if (this._isGone(unit)) return;
     apply();
-    await this._resolveDeathsAndCheckGameOver();
-    await this._finishAction(unit);
   }
 
   async _endTurn(intent) {

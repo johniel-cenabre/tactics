@@ -2,6 +2,7 @@
 // changing shape and summoning.
 
 import { CLASSES } from '../../data/classes.js';
+import { unitsAround } from '../area.js';
 import { lastFallen } from '../transform.js';
 
 export const specialEffects = {
@@ -41,7 +42,7 @@ export const specialEffects = {
   possess(ctx) {
     const { u, t, skill } = ctx;
     if (!t) return;
-    ctx.damage(u, skill.hpCost, { selfCost: true });
+    if (skill.hpCost) ctx.damage(u, skill.hpCost, { selfCost: true });
     if (u.hp > 0) ctx.possess?.(t);
   },
 
@@ -56,27 +57,13 @@ export const specialEffects = {
     }
   },
 
+  /** `ctx.reanimate` is missing in a forecast, where whoever it would reach stands around the caster. */
   reanimate(ctx) {
-    const { u, state } = ctx;
-    if (!ctx.reanimate) return;
-    const list = state.units;
-    let bestAll = null;
-    let oBestAll = -1;
-    let bestAlly = null;
-    let oBestAlly = -1;
-    let hadDeadAlly = false;
-    for (let i = 0; i < list.length; i++) {
-      const d = list[i];
-      if (d.hp > 0 || d.downed) continue;
-      if (d.isReanimated) continue;
-      const oD = d.deathOrder ?? 0;
-      if (oD >= oBestAll) { oBestAll = oD; bestAll = d; }
-      if (d.player === u.player) {
-        hadDeadAlly = true;
-        if (oD >= oBestAlly) { oBestAlly = oD; bestAlly = d; }
-      }
+    const { u, state, skill, getEff } = ctx;
+    const risen = ctx.reanimate ? ctx.reanimate(u) : u;
+    if (!risen) return;
+    for (const foe of unitsAround(state.units, u, skill, risen)) {
+      ctx.damage(foe, Math.max(1, Math.ceil(getEff(u, 'int') * 0.7 - (getEff(foe, 'int') * 0.4 + getEff(foe, 'luk') * 0.3))), { spell: true });
     }
-    const pick = hadDeadAlly ? bestAlly : bestAll;
-    if (pick) ctx.reanimate(u, pick);
   },
 };

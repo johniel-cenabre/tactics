@@ -15,10 +15,105 @@
   <title>Tactics — Turn-Based Tile Game</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Almendra:wght@700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css" />
+
+  <!-- The loading screen is complete in this file, so it shows before any other file is in.
+       Its colors are those of styles/theme.css; ui/loading-screen.js takes it away. -->
+  <style>
+    html { background: #0d1022; }
+    #loading {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(16px, 4vh, 34px);
+      color: #f6ecd4;
+      font: 400 1rem/1.45 Outfit, system-ui, sans-serif;
+      text-align: center;
+      /* a board of tiles fading into the dark, blue army to the left and red to the right */
+      background:
+        radial-gradient(ellipse 75% 70% at 50% 45%, transparent, #0d1022),
+        radial-gradient(circle at 22% 50%, #6f9bff2e, transparent 42%),
+        radial-gradient(circle at 78% 50%, #f0675d2e, transparent 42%),
+        repeating-linear-gradient(26.565deg, #46528c5c 0 1.5px, transparent 0 58px),
+        repeating-linear-gradient(-26.565deg, #46528c5c 0 1.5px, transparent 0 58px),
+        #151a33;
+    }
+    #loading.done { opacity: 0; pointer-events: none; transition: opacity 0.45s ease-out; }
+    .load-emblem { position: relative; width: clamp(92px, 25vmin, 176px); aspect-ratio: 1; }
+    .load-emblem > * { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .load-ring { box-sizing: border-box; border: 3px solid #ffe2a1; opacity: 0; animation: load-ring 2.4s ease-out infinite; }
+    .load-sword { animation: load-sword 2.4s ease-in-out infinite; }
+    .load-title { width: clamp(176px, 46vmin, 330px); height: auto; filter: drop-shadow(0 4px 0 #0d1022); }
+    .load-tiles { display: flex; gap: 7px; }
+    .load-tiles i { width: 30px; height: 15px; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); background: #6f9bff; opacity: 0.25; animation: load-tile 1.7s ease-in-out infinite; }
+    .load-tiles i:nth-child(4) { background: #ffcf5c; }
+    .load-tiles i:nth-child(n + 5) { background: #f0675d; }
+    .load-tiles i:nth-child(2) { animation-delay: 0.13s; }
+    .load-tiles i:nth-child(3) { animation-delay: 0.26s; }
+    .load-tiles i:nth-child(4) { animation-delay: 0.39s; }
+    .load-tiles i:nth-child(5) { animation-delay: 0.52s; }
+    .load-tiles i:nth-child(6) { animation-delay: 0.65s; }
+    .load-tiles i:nth-child(7) { animation-delay: 0.78s; }
+    .load-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .load-error { display: none; max-width: 340px; padding: 0 20px; }
+    .load-error p { margin: 0 0 16px; }
+    .load-error button { min-height: 44px; padding: 8px 22px; font: inherit; font-weight: 600; color: #2a1a06; background: linear-gradient(#f3c667, #d79a3a); border: 1.5px solid #ffe2a1; border-radius: 4px; cursor: pointer; }
+    .load-failed .load-error { display: block; }
+    .load-failed :is(.load-tiles, .load-text) { display: none; }
+    .load-failed .load-emblem > * { animation: none; }
+    @keyframes load-ring { 0%, 30% { opacity: 0; transform: rotate(45deg) scale(0.62); } 42% { opacity: 0.85; } 100% { opacity: 0; transform: rotate(45deg) scale(1.35); } }
+    @keyframes load-sword { 0%, 100% { transform: translateY(-9%); } 32%, 46% { transform: none; } }
+    @keyframes load-tile { 0%, 60%, 100% { opacity: 0.25; transform: none; } 25% { opacity: 1; transform: translateY(-5px); } }
+    @media (prefers-reduced-motion: reduce) { #loading * { animation: none; } .load-tiles i { opacity: 1; } }
+  </style>
+  <script>
+    // Without this, a file that never arrives would leave the loading screen up for good.
+    addEventListener('error', ({ target }) => {
+      if (target === window || target.matches('script, #game-styles')) document.documentElement.classList.add('load-failed');
+    }, true);
+  </script>
+
+  <!-- As print styles these do not hold up the first picture; they apply once they are in -->
+  <link href="https://fonts.googleapis.com/css2?family=Almendra:wght@700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.onload = null; this.media = 'all'" />
+  <link id="game-styles" rel="stylesheet" href="style.css" media="print" onload="this.onload = null; this.media = 'all'" />
 </head>
 <body>
+  <div id="loading" role="status">
+    <div class="load-emblem" aria-hidden="true">
+      <div class="load-ring"></div>
+      <svg viewBox="0 0 64 64">
+        <defs>
+          <linearGradient id="load-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9ad" /><stop offset=".5" stop-color="#f3bf58" /><stop offset="1" stop-color="#b9772a" /></linearGradient>
+          <radialGradient id="load-glow"><stop offset="0" stop-color="#fff" stop-opacity=".55" /><stop offset="1" stop-color="#fff" stop-opacity="0" /></radialGradient>
+        </defs>
+        <path d="M32 2 62 32 32 62 2 32z" fill="url(#load-gold)" stroke="#0d1022" stroke-width="2.4" stroke-linejoin="round" />
+        <path d="M32 7V32H7z" fill="#4d8dff" /><path d="M7 32H32V57z" fill="#1c49cf" />
+        <path d="M32 7V32H57z" fill="#ff5648" /><path d="M57 32H32V57z" fill="#c01c2e" />
+        <circle cx="32" cy="28" r="15" fill="url(#load-glow)" />
+        <path d="M32 7 57 32 32 57 7 32z" fill="none" stroke="#0d1022" stroke-width="1.6" stroke-linejoin="round" />
+      </svg>
+      <svg class="load-sword" viewBox="0 0 64 64">
+        <g stroke="#0d1022" stroke-width="3" stroke-linejoin="round" paint-order="stroke">
+          <path d="M32 6 36.2 12V37H27.8V12z" fill="#fff" />
+          <path d="M29.8 40h4.4v8h-4.4z" fill="#7a4a2a" />
+          <path d="M21.5 35.5Q32 39 42.5 35.5L41.8 40.5Q32 43.5 22.2 40.5z" fill="url(#load-gold)" />
+          <circle cx="32" cy="50" r="3.2" fill="url(#load-gold)" />
+        </g>
+        <path d="M32 6 36.2 12V36.9Q34 37.250 32 37.250z" fill="#a9bbea" />
+      </svg>
+    </div>
+    <!-- "Tactics" in Almendra, as an outline because the font is not in yet -->
+    <svg class="load-title" viewBox="-6 -146 618 151" aria-hidden="true"><path fill="#ffe2a1" d="M-3.4 -133.2Q20 -130.2 57.2 -130.2Q94.4 -130.2 114.2 -133L115.4 -128.8Q107.6 -118.4 107 -96.8H101.6Q99.8 -106 99.8 -114.2Q93.2 -117.6 85.9 -117.6Q78.6 -117.6 74.6 -116.8Q73 -95.2 73 -60.5Q73 -25.8 75.8 -6.8Q83.6 -5.4 87.8 -3.4L87.2 1.8Q72.8 0 55.9 0Q39 0 27 1.8L26.2 -3.6Q30.6 -6 37.4 -7.4Q40 -27 40 -59.1Q40 -91.2 37.8 -116.2Q34 -117.6 26.2 -117.6Q18.4 -117.6 12.8 -114.8Q10.6 -107 10 -96.8H4.2Q3.6 -118.2 -4.6 -129ZM115.6 -38.4Q115.6 -58.4 129.6 -75.4Q143.6 -92.4 164 -101Q181 -101 198.4 -95.2Q203 -100.6 205.2 -107.8L209.6 -106.4Q205 -87 205 -40.4Q205 -19.8 206.6 -8Q211.4 -5.8 217.8 -5.4V-1Q196 -1 173.6 3L172.2 1.6Q176 -14.8 176 -31.8L174 -32Q166.6 -12.2 149.4 3Q134.4 3 125 -9.5Q115.6 -22 115.6 -38.4ZM147.4 -47.6Q147.4 -20.2 156 -20.2Q159.4 -20.2 164.5 -26.6Q169.6 -33 174.2 -45.4Q174.2 -70.8 173.4 -79.4Q168.2 -85.8 159.6 -85.8Q154.8 -85.8 151.4 -84.8Q147.4 -69 147.4 -47.6ZM272.2 -101Q290.8 -101 306 -95.8V-92.6Q296.2 -83.8 293.1 -77.8Q290 -71.8 288.8 -62H284Q283.4 -69.8 282 -74.8Q273 -83.4 260.6 -84.8Q257 -65.4 257 -49.4Q257 -18.8 275.6 -18.8Q281.6 -18.8 287.8 -22.9Q294 -27 297.4 -32.8L300.6 -31.2Q288.8 -6.8 268.4 3Q248.6 3 236.8 -9Q225 -21 225 -40.1Q225 -59.2 239.1 -76.1Q253.2 -93 272.2 -101ZM318 -34.6Q318 -36.8 318 -39L319 -64.4Q319.6 -76.4 319.6 -87.8H306.8L306.4 -88.2Q306.4 -92.4 307 -93.6Q320.6 -100.2 329.1 -107Q337.6 -113.8 346.2 -125.2Q349.6 -126.4 355.2 -126.4L356 -125.8Q352 -106.6 351.8 -98.4L377 -99.4L378 -98.4Q375.8 -91.4 375.2 -85.8Q362.2 -87.2 351 -87.4L349.6 -45.6Q349.6 -42.8 349.6 -40.2Q349.6 -19.6 355.4 -19.6Q365 -19.6 373.6 -33L376.8 -31.2Q370.4 -18 364.3 -9.8Q358.2 -1.6 348.6 3Q330.4 3 324.2 -6.9Q318 -16.8 318 -34.6ZM431 -128.2Q428.8 -123.8 422.8 -117.6Q416.8 -111.4 412.2 -108.2Q407.6 -111.2 401.6 -117.5Q395.6 -123.8 393.2 -128.2Q395.8 -132.4 401.3 -137.2Q406.8 -142 412.2 -144.4Q417 -141.8 422.6 -137.1Q428.2 -132.4 431 -128.2ZM396.8 -64.4Q396.8 -76.8 395.2 -90Q390.4 -92.2 384 -92.6V-97Q407.8 -97 430.2 -101L431.6 -99.6Q427.4 -81.6 427.4 -48.6Q427.4 -15.6 429.2 -7Q436.2 -5 442.4 -2.2L441.8 1.8Q428.2 0 410.3 0Q392.4 0 382.2 1.4L381.6 -2.6Q384.8 -4.4 394 -7.6Q396.8 -21.6 396.8 -64.4ZM495.8 -101Q514.4 -101 529.6 -95.8V-92.6Q519.8 -83.8 516.7 -77.8Q513.6 -71.8 512.4 -62H507.6Q507 -69.8 505.6 -74.8Q496.6 -83.4 484.2 -84.8Q480.6 -65.4 480.6 -49.4Q480.6 -18.8 499.2 -18.8Q505.2 -18.8 511.4 -22.9Q517.6 -27 521 -32.8L524.2 -31.2Q512.4 -6.8 492 3Q472.2 3 460.4 -9Q448.6 -21 448.6 -40.1Q448.6 -59.2 462.7 -76.1Q476.8 -93 495.8 -101ZM572 -13.2Q577.2 -13.2 579.9 -16.8Q582.6 -20.4 582.6 -26.2Q582.6 -30.8 570.7 -35.2Q558.8 -39.6 546.9 -43.7Q535 -47.8 535 -51.4Q535 -64.8 548.3 -79.8Q561.6 -94.8 576 -101Q596.4 -101 610 -96.4V-93.2Q600.6 -83.8 597.4 -72.4L595.4 -72Q579.6 -84.8 567.2 -84.8Q563.4 -84.8 561 -82.4Q558.6 -80 558.6 -76.2Q558.6 -71.6 570.5 -67.1Q582.4 -62.6 594.3 -58.5Q606.2 -54.4 606.2 -50.8Q606.2 -35.8 593.2 -20.3Q580.2 -4.8 564.4 3Q546 3 530.6 -1.4V-4.6Q540.6 -17.2 541.6 -36H546.4Q546.4 -33.8 546.7 -32Q547 -30.2 547.2 -28.9Q547.4 -27.6 547.6 -26.6Q548 -24.6 548.4 -23Q559.6 -13.2 572 -13.2Z" /></svg>
+    <div class="load-tiles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <span class="load-text">Loading Tactics</span>
+    <div class="load-error">
+      <p>The game could not load. Check your connection and try again.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </div>
+  </div>
   <div id="canvas-wrap" role="application" aria-label="Battlefield. Arrow keys move the cursor, Enter acts, Escape opens the menu."></div>
   <app-root></app-root>
   <script type="module" src="game.bundle.js"></script>

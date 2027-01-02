@@ -87,7 +87,7 @@ export class PositionScorer {
       t.expected = t.damage / (1 + W.crowd * others) / (1 + sharing);
     }
     const skills = usableSkills(state, unit);
-    this.reach = Math.max(unit.range ?? 1, ...skills.filter((s) => s.target === 'enemy').map((s) => s.range));
+    this.reach = Math.max(unit.range ?? 1, ...skills.filter((s) => s.target === 'enemy' && !s.leap).map((s) => s.range));
     this.supportRange = Math.max(0, ...skills.filter((s) => s.target === 'ally').map((s) => s.range));
     this.straying = strayingOf(unit, this.allies, this.enemies);
     this.growth = this._growthField();

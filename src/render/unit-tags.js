@@ -101,6 +101,7 @@ export class UnitTags {
     for (const [id, fig] of this.units.figures) {
       if (fig.dying) continue;
       const tag = this._tags.get(id) ?? this._create(id);
+      tag.el.style.visibility = fig.flying ? 'hidden' : ''; // it would hang in front of the body
       const p = this._point.copy(fig.position).addScaledVector(this._up, HEIGHT + fig.headroom);
       const scale = Math.max(MIN_SCALE, Math.min(1, REFERENCE_DISTANCE / p.distanceTo(camera.position)));
       p.project(camera);

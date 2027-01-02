@@ -11,6 +11,8 @@ import { createUnit, getEffectiveStat, unitStatusEffects } from '../src/sim/unit
 import { bestChance, listStrikes } from '../src/ai/strikes.js';
 import { forecastSkill } from '../src/ai/forecast.js';
 import { mayPayHp } from '../src/ai/hp-rules.js';
+import { decideIntent } from '../src/ai/planner.js';
+import { wouldAct } from '../src/ai/possession.js';
 import { mayUseStatus } from '../src/ai/status-rules.js';
 import { describeAction } from '../src/ui/describe-action.js';
 import { flatWorld } from './helpers.js';
@@ -149,20 +151,33 @@ describe('Demon', () => {
     const { state, controller, all: [demon, knight, foe], cast, end, skill } = battle([1, 'demon', 1, 1], [1, 'knight', 2, 2], [2, 'mage', 5, 2]);
     expect(skill(demon, 'Hell Fire').disabled).toBe(true);
     expect(getSkillTargetTiles(state, demon, skill(demon, 'Possess')).map((t) => t.targetUnit)).toEqual([knight]);
-    const { hp, mp } = demon;
+    const { hp, mp } = demon, cost = skill(demon, 'Possess').cost;
     await cast('Possess', knight);
-    expect([demon.hp, demon.mp]).toEqual([hp - 2, mp - 3]);
+    expect([demon.hp, demon.mp]).toEqual([hp, mp - cost]);
     expect([state.getActiveUnit(), state.hasMoved, state.hasAttacked, state.turnCount]).toEqual([knight, false, false, 0]);
     await controller.dispatch({ type: 'move', unitId: knight.id, toGx: 4, toGy: 2 });
     expect(skill(knight, 'Hell Fire').disabled).toBe(false);
     const kept = knight.mp;
     await cast('Hell Fire', foe);
-    expect([knight.mp, demon.mp]).toEqual([kept, mp - 3 - skill(demon, 'Hell Fire').cost]);
+    expect([knight.mp, demon.mp]).toEqual([kept, mp - cost - skill(demon, 'Hell Fire').cost]);
     expect(foe.tempDebuffs[0].poison).toBeGreaterThan(0);
     await end();
     expect([state.getActiveUnit(), state.hasMoved, state.hasAttacked, state.turnCount]).toEqual([demon, false, true, 0]);
     await end();
     expect([state.getActiveUnit(), state.turnCount]).toEqual([knight, 1]); // their own turn is still to come
+  });
+
+  it('is only used by the CPU on an ally who would do more than walk', () => {
+    const { state, all: [demon, knight], skill } = battle([1, 'demon', 1, 1], [1, 'knight', 2, 2], [2, 'mage', 9, 9]);
+    const before = JSON.stringify(state.units);
+    const acts = (...turn) => wouldAct(state, demon, knight, skill(demon, 'Possess'), (trial, unit) => {
+      expect(trial.getActiveUnit()).toBe(unit);
+      return turn.shift();
+    });
+    const walk = { type: 'move', toGx: 4, toGy: 4 };
+    expect([acts({ type: 'endTurn' }), acts(walk, { type: 'endTurn' }), acts(walk, null)]).toEqual([false, false, false]);
+    expect([acts({ type: 'skill' }), acts(walk, { type: 'attack' })]).toEqual([true, true]);
+    expect([JSON.stringify(state.units), state.possession, state.getUnitAtTile(2, 2)]).toEqual([before, null, knight]);
   });
 
   it('does not lose the turn when the possessed ally dies', async () => {
@@ -212,14 +227,19 @@ describe('Fallen', () => {
   it('is a last resort for the CPU, set off where it catches the most enemies', () => {
     const { state, all: [fallen] } = battle([1, 'fallen', 2, 2], [2, 'knight', 8, 5], [2, 'ghoul', 8, 7], [2, 'mage', 7, 6], [2, 'witch', 0, 3]);
     const skill = getAvailableSkills(state, fallen)[1];
+    fallen.hp = Math.ceil(fallen.maxHp / 2);
     expect(mayPayHp(fallen, skill)).toBe(false);
-    fallen.hp = Math.floor(fallen.maxHp * 0.25);
+    fallen.hp--;
     expect(mayPayHp(fallen, skill)).toBe(true);
     const { spot, reaches } = listStrikes(state, fallen).find((s) => s.dies);
     const caught = state.units.filter((u) => u.player === 2 && Math.abs(u.x - spot.gx) + Math.abs(u.y - spot.gy) <= skill.radius);
     expect(caught.length).toBe(3);
     expect(reaches({ gx: 2, gy: 2 })).toBe(false);
     expect(bestChance(state, fallen).value).toBeGreaterThan(0);
+    for (const level of ['easy', 'normal', 'hard']) {
+      state.aiDifficulty = level;
+      expect(decideIntent(state, fallen)).toMatchObject({ type: 'move', toGx: spot.gx, toGy: spot.gy });
+    }
   });
 });
 

@@ -25,6 +25,11 @@ const HIT_STOP_MS = 75;
 const FOLLOW_MS = 210;
 const RETREAT_MS = 230;
 const REWIND_MS = 115; // between strikes of a multi-hit attack
+// A leap at a target: so long for each tile on top, flying feet first at this angle.
+const FLIGHT_MS = 230, FLIGHT_TILE_MS = 52;
+const REBOUND_MS = 300;
+const TOUCHDOWN_MS = 240;
+const FEET_FIRST = -1.35;
 
 const SHOT_MS = { slash: 460, thrust: 460, shoot: 660, spellcast: 560 };
 const CAST_MS = 680;
@@ -179,7 +184,7 @@ export class UnitRenderer {
     const marked = this._pointer && this.figures.get(this._pointer.unitId);
     if (marked) {
       const { x, y, z } = marked.position;
-      this._pointer.sprite?.set(x, y, z, { up: HEAD_HEIGHT + marked.headroom + 0.05 * Math.sin(now * 0.006), scale: 0.8 });
+      this._pointer.sprite?.set(x, y, z, { up: HEAD_HEIGHT + marked.headroom + 0.05 * Math.sin(now * 0.006), scale: marked.flying ? 0 : 0.8 });
     }
     if (this._arrow?.sprite) {
       const fig = this.figures.get(this._arrow.unitId);
@@ -273,6 +278,7 @@ export class UnitRenderer {
     fig.stretch(1 + s * 0.03, 1 - s * 0.05);
     fig.lean = s * 0.12;
     fig.sway = 0;
+    fig.tilt = 0;
     fig.nudge(0, 0);
     fig.tint(0x7a1420, s * 0.28);
     fig.idle(1, s);
@@ -508,6 +514,59 @@ export class UnitRenderer {
     });
     fig.position.copy(start);
     if (!reaching) this.fx.dust(start, 0.55 * weight, { count: 3 });
+  }
+
+  /**
+   * Skill that jumps at its target: a run-up, a high arc over whoever is in between,
+   * both feet into the target, and off it again to the tile the unit ends up on.
+   */
+  async _dropKick(fig, unit, target, { look, weight, stage, onHit }) {
+    const { color, accent, windUp } = look;
+    const aim = this._aim(fig, target), tiles = aim.dist / TILE_SIZE;
+    const contact = aim.to.clone().add(new THREE.Vector3(-aim.dx, 0, -aim.dz).multiplyScalar(Math.min(aim.dist, STRIKE_DISTANCE[1])));
+    const last = fig.position.clone();
+    const follow = () => {
+      this.cameraFollow?.(fig.position, fig.position.distanceTo(last));
+      last.copy(fig.position);
+    };
+    if (stage) {
+      await this._coil(fig, windUp, { role: 'strike', reach: 0.3, aim, color, accent, stage });
+      this._release(fig, stage, 'blowReleased');
+    }
+    this.updateBorders(unit.id);
+    const from = fig.position.clone();
+    this.fx.dust(from, 1.1 * weight, { count: 7, dx: -aim.dx, dz: -aim.dz });
+    this.fx.ripple(from, { color, scale: 0.8 });
+    await this._leap(fig, from, contact, FLIGHT_MS + tiles * FLIGHT_TILE_MS, 0.5 + tiles * 0.16, (t) => {
+      fig.tilt = FEET_FIRST * easeOut(phase(t, 0.15, 0.75));
+      fig.lean = lerp(0.3, 0, phase(t, 0, 0.3));
+      fig.stretch(lerp(1.1, 0.96, t), lerp(0.8, 1.08, phase(t, 0, 0.3)));
+      follow();
+    }, color);
+
+    stage?.land();
+    this._strikeFx({ style: 'blow', color, accent, weight: weight * 1.15 }, target, aim, 0);
+    this._land(aim, weight, { color, flash: 0.3 }, () => {
+      onHit();
+      this.animateDamageFlinch(target, 0.3);
+    });
+    await this._run(HIT_STOP_MS * weight, () => {});
+
+    const down = this.view.worldPos(unit.x, unit.y); // the sim has moved it by now
+    await this._leap(fig, contact, down, REBOUND_MS + down.distanceTo(contact) * 60, 0.45 + down.distanceTo(contact) * 0.12, (t) => {
+      fig.tilt = FEET_FIRST * (1 - easeOut(phase(t, 0, 0.8)));
+      if (!fig.dying) fig.stretch(1, 1);
+      follow();
+    });
+    fig.setFacing(facingAngle(unit));
+    this.updateBorders();
+    this.fx.dust(down, 0.95 * weight, { count: 6 });
+    if (fig.dying) return; // it took the last HP
+    await this._run(TOUCHDOWN_MS, (t) => {
+      const s = spring(t, 0.9, 3);
+      fig.lean = 0.24 * s;
+      fig.stretch(1 + 0.16 * s, 1 - 0.2 * s);
+    });
   }
 
   /** The fast part of a swing: the whole body snaps from drawn back to thrown forward. */
@@ -798,6 +857,10 @@ export class UnitRenderer {
         style: look.style || basic.style, color: look.color, accent: look.accent, weight: basic.weight * 1.15,
         range: Math.min(2, unit.range ?? 1), windUp, stage, onStrike: hit,
       });
+      return;
+    }
+    if (look.kind === 'leap' && !onSelf) {
+      await this._dropKick(fig, unit, target, { look, weight: basic.weight, stage, onHit: hit });
       return;
     }
     if (!look.windUp) this.fx.sigil(fig.position.clone(), (stage ? WIND_UP_MS[stage.kind] : CAST_MS) + 200, look.color);

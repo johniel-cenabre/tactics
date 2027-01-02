@@ -72,7 +72,7 @@ export function getEffectiveStat(unit, key) {
   return Math.max(0, (unit[key] ?? 0) + effectTotal(unit.tempBuffs, key) - effectTotal(unit.tempDebuffs, key));
 }
 
-/** Tiles the unit can walk this turn. Without any AGI left (Bash) it is pinned down. */
+/** Tiles the unit can walk this turn. Without any AGI left (Meteor Kick) it is pinned down. */
 export function moveTiles(unit) {
   const agi = getEffectiveStat(unit, 'agi');
   return agi > 0 ? BASE_MOVES + Math.floor(agi * MOVES_PER_AGI) : 0;

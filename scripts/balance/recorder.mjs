@@ -112,8 +112,9 @@ export function recordMatch({ state, bus }) {
   });
   bus.on('skillResolved', ({ unit, target, skill }) => {
     for (const u of [unit, target]) if (u) lasting.set(`${u.id}:${skill.effectKey}`, action);
-    action = null;
+    if (unit.hp <= 0) action = null; // nothing follows; others may strike a second time
   });
+  for (const type of ['actionResolved', 'turnEndRequested']) bus.on(type, () => { action = null; });
   bus.on('unitDamaged', ({ attacker, victim, amount }) => {
     look(victim);
     if (attacker !== victim) hurt(victim, action, amount);

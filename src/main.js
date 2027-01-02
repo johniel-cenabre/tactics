@@ -39,6 +39,7 @@ import { PlayingAI } from './ai/cpu-player.js';
 import { resetClassRecord } from './sim/records.js';
 import { EditorController } from './editor/editor-controller.js';
 import { bindBattleView, frameGame } from './ui/battle-view.js';
+import { endLoading, stylesReady } from './ui/loading-screen.js';
 import { bindStayAwake } from './ui/stay-awake.js';
 import { STAGES, getStageById, getStageIndex, resolveClassPool, stageTurns, stageUnits, stageWorld } from './data/stages.js';
 import { getUnlockedStageIndex, markSceneSeen, saveStoryDifficulty } from './data/story-progress.js';
@@ -654,6 +655,8 @@ function main() {
   patchUi({ screen: 'mode-select' });
   bindBattleView();
   bindStayAwake();
+  endLoading(renderer.view.terrainReady);
 }
 
+await stylesReady(); // the board takes its size from them
 main();

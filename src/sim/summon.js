@@ -41,6 +41,19 @@ function risingTile(state, caster, corpse) {
   return [corpse, ...beside].find(({ x, y }) => isWalkable(state.world, x, y) && !state.getUnitAtTile(x, y)) ?? null;
 }
 
+/** Whom a caster would raise: the last of their own side to fall, or else the last enemy. Nobody rises twice. */
+export function nextToRise(units, caster) {
+  const fallen = units.filter((u) => u.hp <= 0 && !u.downed && !u.isReanimated);
+  const own = fallen.filter((u) => u.player === caster.player);
+  return (own.length ? own : fallen).sort((a, b) => (b.deathOrder ?? 0) - (a.deathOrder ?? 0))[0] ?? null;
+}
+
+/** The tile where that would happen, if there is somebody to raise and room for them. */
+export function risingPlace(state, caster) {
+  const corpse = nextToRise(state.units, caster);
+  return corpse && risingTile(state, caster, corpse);
+}
+
 /** Bring a fallen unit back, a little weaker, on the caster's side. */
 export function reanimateDeadUnit(ctx, caster, corpse) {
   const { state } = ctx;

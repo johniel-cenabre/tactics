@@ -57,16 +57,17 @@ function useBuff(state, unit, skills) {
 }
 
 /** Let the ally with the best chance strike again, if that beats what the unit could do itself. */
-function giveTurn(state, unit, skill, own) {
-  const [best] = getSkillUnits(state, unit, skill)
+function giveTurn(state, unit, skill, own, wouldAct) {
+  const best = getSkillUnits(state, unit, skill)
     .map((ally) => ({ ally, chance: bestChance(state, ally) }))
-    .filter(({ chance }) => chance.value > own + skill.hpCost && mayPayHp(unit, skill, () => chance.surelyKills))
-    .sort((a, b) => b.chance.value - a.chance.value);
+    .filter(({ chance }) => chance.value > own + (skill.hpCost ?? 0) && mayPayHp(unit, skill, () => chance.surelyKills))
+    .sort((a, b) => b.chance.value - a.chance.value)
+    .find(({ ally }) => wouldAct(ally, skill));
   return best ? skillIntent(unit, skill.index, best.ally) : null;
 }
 
-/** The skill to use from here, by habit: with a kill within reach, only damage counts. */
-function pickSkill(state, unit, { here, strikes, hasLowHpEnemyInRange, hasLowHpEnemyReachable }) {
+/** The skill to use from here, by habit: with a kill within reach, or under Rapid, only damage counts. */
+function pickSkill(state, unit, { here, strikes, hasLowHpEnemyInRange, hasLowHpEnemyReachable }, wouldAct) {
   // A damage skill only if nothing else is worth more, the basic attack included.
   const damage = () => {
     const best = bestStrike(strikes, here);
@@ -75,9 +76,9 @@ function pickSkill(state, unit, { here, strikes, hasLowHpEnemyInRange, hasLowHpE
   // Skills whose HP cost could pay off with a kill are among the strikes.
   const skills = usableSkills(state, unit), usable = skills.filter((s) => mayPayHp(unit, s));
   const possess = skills.find((s) => s.effectKey === 'possess');
-  const again = possess && giveTurn(state, unit, possess, bestStrike(strikes, here)?.worth(here).value ?? 0);
+  const again = possess && giveTurn(state, unit, possess, bestStrike(strikes, here)?.worth(here).value ?? 0, wouldAct);
   if (again) return again;
-  if (hasLowHpEnemyInRange || (!state.hasMoved && hasLowHpEnemyReachable)) return damage();
+  if (strikesTwice(unit) || hasLowHpEnemyInRange || (!state.hasMoved && hasLowHpEnemyReachable)) return damage();
   const those = (keys) => usable.filter((s) => keys.has(s.effectKey));
   return useOnBest(state, unit, those(HEAL_KEYS), (t) => hpRatio(t) < HEAL_HP_RATIO_THRESHOLD)
     ?? raiseFallen(state, unit, those(SUMMON_KEYS))
@@ -209,7 +210,8 @@ function survey(state, unit) {
   };
 }
 
-export function decidePlayingIntent(state, unit) {
+/** @param {(ally: object, skill: object) => boolean} [wouldAct] whether an ally under Possess would do anything but walk */
+export function decidePlayingIntent(state, unit, wouldAct = () => true) {
   const ctx = survey(state, unit);
   const { here, strikes, toward } = ctx;
   const rest = () => endTurnWithFacing(state, unit);
@@ -225,7 +227,7 @@ export function decidePlayingIntent(state, unit) {
   if (finisher) return finisher.intent();
   const { spot } = strikes.find((s) => s.dies) ?? {};
   if (spot) return isOn(here, [spot]) ? strikes.find((s) => s.dies).intent() : moveIntent(unit, spot.gx, spot.gy);
-  return (!ctx.skipSkills && pickSkill(state, unit, ctx))
+  return pickSkill(state, unit, ctx, wouldAct)
     || attackFromHere(state, ctx)
     || (!state.hasMoved && moveBeforeActing(state, unit, ctx))
     || rest();

@@ -7,6 +7,7 @@
 
 import { effect } from '@preact/signals-core';
 import { uiState } from '../core/store.js';
+import { fadeLoading } from './loading-screen.js';
 
 const FRAME_ID = 'game-frame';
 const PHONE_SIDE = 600; // shorter side of the screen, in CSS pixels
@@ -25,7 +26,8 @@ export function frameGame() {
   const frame = document.createElement('iframe'), url = new URL(window.location.href);
   url.searchParams.set('framed', ''); // browsers refuse a page that frames its own address
   Object.assign(frame, { id: FRAME_ID, title: document.title, src: url.href });
-  document.body.replaceChildren(frame);
+  frame.addEventListener('load', fadeLoading); // by then the frame shows a loading screen of its own
+  document.body.replaceChildren(frame, ...document.querySelectorAll('#loading'));
   return true;
 }
 

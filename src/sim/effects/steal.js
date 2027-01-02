@@ -4,10 +4,16 @@
 /** Running totals, which already include every temporary change. */
 const POOLS = new Set(['hp', 'maxHp']);
 
-/** Move up to `amount` of a base stat, or MP, for good. Returns what was taken. */
-export function steal(caster, target, key, amount) {
+/** Take up to `amount` of a base stat, or MP, away for good. Returns what was taken. */
+export function lower(target, key, amount) {
   const taken = Math.min(amount, Math.max(0, (target[key] ?? 0) - 1));
   target[key] -= taken;
+  return taken;
+}
+
+/** The same, for the caster to keep. */
+export function steal(caster, target, key, amount) {
+  const taken = lower(target, key, amount);
   caster[key] += taken;
   return taken;
 }

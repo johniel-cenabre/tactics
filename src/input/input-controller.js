@@ -179,7 +179,9 @@ export class InputController {
     this.focused = target;
     const unit = target && this._activeHumanUnit();
     const skill = unit && this.mode === 'skill' ? getAvailableSkills(this.state, unit)[this.skillIndex] : null;
-    this.bus.emit('actionPreview', { preview: unit ? describeAction(this.state, unit, target, skill) : null });
+    const preview = unit ? describeAction(this.state, unit, target, skill) : null;
+    this.highlights.showLanding(preview?.landing);
+    this.bus.emit('actionPreview', { preview });
   }
 
   /** Carry out the previewed action. */
